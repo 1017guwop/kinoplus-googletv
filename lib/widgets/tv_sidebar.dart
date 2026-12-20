@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/models.dart';
 import '../services/app_state.dart';
 import '../theme/netflix_theme.dart';
 import 'profile_header_actions.dart';
@@ -41,23 +40,18 @@ class TvSidebar extends StatefulWidget {
     required this.itemFocusNodes,
   });
 
-  // Přesné pořadí a struktura:
-  // 0: Hledat (pouze lupa, bez textu i při rozbalení)
+  // 0: Hledat (s popiskem při rozbalení)
   // --- velký rozestup (Spacer) ---
-  // 1: Domů
-  // 2: Filmy
-  // 3: Seriály
-  // 4: Novinky
-  // 5: Můj seznam
+  // 1: Domů, 2: Filmy, 3: Seriály, 4: Novinky, 5: Můj seznam
   // --- velký rozestup (Spacer) ---
-  // 6: Nastavení (pouze ozubené kolo, bez textu i při rozbalení)
+  // 6: Nastavení (pouze ozubené kolo bez textu)
   static const List<TvSidebarItemData> items = [
     TvSidebarItemData(
       id: 'search',
       label: 'Hledat',
       icon: CupertinoIcons.search,
       activeIcon: CupertinoIcons.search,
-      iconOnly: true,
+      iconOnly: false,
     ),
     TvSidebarItemData(
       id: 'home',
@@ -156,7 +150,6 @@ class _TvSidebarState extends State<TvSidebar> {
             key == LogicalKeyboardKey.enter ||
             key == LogicalKeyboardKey.numpadEnter ||
             key == LogicalKeyboardKey.gameButtonA) {
-          AppHaptics.selection();
           widget.onSelect(idx);
           widget.onExpandedChanged(false);
           widget.onRequestContentFocus();
@@ -169,25 +162,23 @@ class _TvSidebarState extends State<TvSidebar> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            AppHaptics.selection();
             widget.onSelect(idx);
             widget.onExpandedChanged(false);
             widget.onRequestContentFocus();
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutCubic,
             margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: isFocused
-                  ? Colors.white.withValues(alpha: 0.14)
+                  ? Colors.white.withValues(alpha: 0.16)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(11),
             ),
             child: Row(
-              mainAxisSize:
-                  showLabel ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisSize: showLabel ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 SizedBox(
                   width: 22,
@@ -202,9 +193,8 @@ class _TvSidebarState extends State<TvSidebar> {
                         size: 19,
                       ),
                       const SizedBox(height: 4),
-                      // Jediná červená barva v celé aplikaci: krátká podtrhávací linka pod aktivní sekcí
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 190),
+                        duration: const Duration(milliseconds: 180),
                         curve: Curves.easeOutCubic,
                         width: isSelected ? 15 : 0,
                         height: 2.2,
@@ -251,101 +241,101 @@ class _TvSidebarState extends State<TvSidebar> {
     final profile = appState.activeProfile;
     final expanded = widget.expanded;
 
-    return MouseRegion(
-      onEnter: (_) => widget.onExpandedChanged(true),
-      onExit: (_) {
-        final anyFocused = widget.itemFocusNodes.any((n) => n.hasFocus);
-        if (!anyFocused) widget.onExpandedChanged(false);
-      },
-      child: FocusTraversalGroup(
-        policy: OrderedTraversalPolicy(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          width: expanded
-              ? NetflixTheme.tvSidebarExpandedWidth
-              : NetflixTheme.tvSidebarCollapsedWidth,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: expanded
-                  ? const [
-                      Color(0xFA0A0A0C),
-                      Color(0xF20A0A0C),
-                      Color(0xC00A0A0C),
-                      Color(0x000A0A0C),
-                    ]
-                  : const [
-                      Color(0xF50A0A0C),
-                      Color(0xCC0A0A0C),
-                      Color(0x550A0A0C),
-                    ],
-              stops: expanded
-                  ? const [0.0, 0.56, 0.86, 1.0]
-                  : const [0.0, 0.72, 1.0],
+    return RepaintBoundary(
+      child: MouseRegion(
+        onEnter: (_) => widget.onExpandedChanged(true),
+        onExit: (_) {
+          final anyFocused = widget.itemFocusNodes.any((n) => n.hasFocus);
+          if (!anyFocused) widget.onExpandedChanged(false);
+        },
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 190),
+            curve: Curves.easeOutCubic,
+            width: expanded
+                ? NetflixTheme.tvSidebarExpandedWidth
+                : NetflixTheme.tvSidebarCollapsedWidth,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: expanded
+                    ? const [
+                        Color(0xFA0A0A0C),
+                        Color(0xF20A0A0C),
+                        Color(0xC00A0A0C),
+                        Color(0x000A0A0C),
+                      ]
+                    : const [
+                        Color(0xF50A0A0C),
+                        Color(0xCC0A0A0C),
+                        Color(0x550A0A0C),
+                      ],
+                stops: expanded
+                    ? const [0.0, 0.56, 0.86, 1.0]
+                    : const [0.0, 0.72, 1.0],
+              ),
             ),
-          ),
-          child: SafeArea(
-            right: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Minimalistická ikona profilu nahoře (čistá ikona člověka bez „HP“ a gradientů)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    child: Row(
-                      children: [
-                        ProfileHeaderActions.buildAvatarWidget(
-                          profile: profile,
-                          size: 32,
-                          borderRadius: 10,
-                          showActiveBorder: false,
-                          showPersonIcon: true,
-                        ),
-                        if (expanded) ...[
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Text(
-                              profile.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                decoration: TextDecoration.none,
+            child: SafeArea(
+              right: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Profil nahoře
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      child: Row(
+                        children: [
+                          ProfileHeaderActions.buildAvatarWidget(
+                            profile: profile,
+                            size: 32,
+                            borderRadius: 10,
+                            showActiveBorder: false,
+                            showPersonIcon: true,
+                          ),
+                          if (expanded) ...[
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Text(
+                                profile.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  decoration: TextDecoration.none,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // 0: Hledat (pouze lupa, bez textu)
-                  _buildNavItem(0),
+                    // 0: Hledat (s popiskem při rozbalení)
+                    _buildNavItem(0),
 
-                  // Velký rozestup pod ikonou Hledat
-                  const Spacer(),
+                    const Spacer(),
 
-                  // Hlavní sekce těsně pod sebou: Domů, Filmy, Seriály, Novinky, Můj seznam
-                  _buildNavItem(1),
-                  _buildNavItem(2),
-                  _buildNavItem(3),
-                  _buildNavItem(4),
-                  _buildNavItem(5),
+                    // Hlavní sekce pod sebou: Domů, Filmy, Seriály, Novinky, Můj seznam
+                    _buildNavItem(1),
+                    _buildNavItem(2),
+                    _buildNavItem(3),
+                    _buildNavItem(4),
+                    _buildNavItem(5),
 
-                  // Velký rozestup pod Můj seznam
-                  const Spacer(),
+                    const Spacer(),
 
-                  // 6: Nastavení úplně dole (pouze ozubené kolo, bez textu)
-                  _buildNavItem(6),
-                ],
+                    // 6: Nastavení (pouze ikona ozubeného kola)
+                    _buildNavItem(6),
+                  ],
+                ),
               ),
             ),
           ),

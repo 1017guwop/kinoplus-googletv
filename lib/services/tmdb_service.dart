@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 
 import '../models/models.dart';
 import 'csfd_tv_service.dart';
@@ -58,6 +59,8 @@ class TmdbService {
       headers: {'Accept': 'application/json'},
     ),
   );
+
+  final Set<String> _preloadedLogos = {};
 
   TmdbService(this._storage, this._webshare);
 
@@ -237,7 +240,7 @@ class TmdbService {
     return null;
   }
 
-  /// Preferuje grafické PNG logo z TMDB v pořadí: cs -> sk -> en -> null (bez jazyka)
+  /// Priorita log z TMDB API: cs -> sk -> en -> null (bez jazyka)
   static String selectBestTmdbLogo(Map<String, dynamic>? imagesObj) {
     final logos = imagesObj?['logos'];
     if (logos is! List || logos.isEmpty) return '';
@@ -262,6 +265,7 @@ class TmdbService {
     valid.sort((a, b) {
       final rA = langRank(a['iso_639_1']);
       final rB = langRank(b['iso_639_1']);
+      if (rA != rB) return rB.compareTo(a['iso_639_1'] == null ? -1 : 1);
       if (rA != rB) return rB.compareTo(rA);
       final pngA =
           a['file_path'].toString().toLowerCase().endsWith('.png') ? 1 : 0;
@@ -279,7 +283,6 @@ class TmdbService {
     return '$imgLogo${valid.first['file_path']}';
   }
 
-  /// Přímé načtení loga přes `/images` endpoint s `include_image_language=cs,sk,en,null`
   Future<String> fetchBestLogo(
     AppSettings settings,
     String mediaType,
@@ -298,6 +301,25 @@ class TmdbService {
       return selectBestTmdbLogo(data);
     } catch (_) {
       return '';
+    }
+  }
+
+  /// Přednačtení (preloading) log do paměti pro zobrazené tituly na obrazovce
+  void preloadLogosForCatalog(AppSettings settings, List<MediaItem> items) {
+    if (!settings.hasTmdbKey || items.isEmpty) return;
+    for (final it in items.take(18)) {
+      if (it.id <= 0 || _preloadedLogos.contains(it.uniqueKey)) continue;
+      _preloadedLogos.add(it.uniqueKey);
+      unawaited(() async {
+        try {
+          final det = await getDetailCached(settings, it.mediaType, it.id);
+          final logo = (det['clearlogo'] ?? '').toString();
+          if (logo.isNotEmpty) {
+            final imageProvider = NetworkImage(logo);
+            unawaited(imageProvider.obtainKey(const ImageConfiguration()));
+          }
+        } catch (_) {}
+      }());
     }
   }
 

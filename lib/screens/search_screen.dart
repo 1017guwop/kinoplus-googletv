@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../services/app_state.dart';
@@ -42,61 +43,61 @@ class _SearchScreenState extends State<SearchScreen> {
     _GenreTile(
       28,
       'Akční',
-      [const Color(0xFF3A0E12), const Color(0xFF141418)],
+      [const Color(0xFF2E1214), const Color(0xFF141418)],
       CupertinoIcons.flame_fill,
     ),
     _GenreTile(
       878,
       'Sci-Fi',
-      [const Color(0xFF0E2448), const Color(0xFF141418)],
+      [const Color(0xFF10213E), const Color(0xFF141418)],
       CupertinoIcons.sparkles,
     ),
     _GenreTile(
       35,
       'Komedie',
-      [const Color(0xFF3E270A), const Color(0xFF141418)],
+      [const Color(0xFF332310), const Color(0xFF141418)],
       CupertinoIcons.smiley_fill,
     ),
     _GenreTile(
       27,
       'Horory',
-      [const Color(0xFF2D103D), const Color(0xFF141418)],
+      [const Color(0xFF281236), const Color(0xFF141418)],
       CupertinoIcons.moon_stars_fill,
     ),
     _GenreTile(
       53,
       'Thrillery',
-      [const Color(0xFF0D2F2F), const Color(0xFF141418)],
+      [const Color(0xFF0F2B2B), const Color(0xFF141418)],
       CupertinoIcons.eye_fill,
     ),
     _GenreTile(
       16,
       'Animované',
-      [const Color(0xFF3E1029), const Color(0xFF141418)],
+      [const Color(0xFF361226), const Color(0xFF141418)],
       CupertinoIcons.wand_stars,
     ),
     _GenreTile(
       80,
       'Krimi',
-      [const Color(0xFF222A34), const Color(0xFF141418)],
+      [const Color(0xFF1C242E), const Color(0xFF141418)],
       CupertinoIcons.shield_lefthalf_fill,
     ),
     _GenreTile(
       12,
       'Dobrodružné',
-      [const Color(0xFF10331B), const Color(0xFF141418)],
+      [const Color(0xFF102E1B), const Color(0xFF141418)],
       CupertinoIcons.compass_fill,
     ),
     _GenreTile(
       14,
       'Fantasy',
-      [const Color(0xFF291447), const Color(0xFF141418)],
+      [const Color(0xFF24153E), const Color(0xFF141418)],
       CupertinoIcons.bolt_fill,
     ),
     _GenreTile(
       10749,
       'Romantické',
-      [const Color(0xFF421020), const Color(0xFF141418)],
+      [const Color(0xFF38121E), const Color(0xFF141418)],
       CupertinoIcons.heart_fill,
     ),
   ];
@@ -105,6 +106,8 @@ class _SearchScreenState extends State<SearchScreen> {
   final ScrollController _scroll = ScrollController();
   final FocusNode _firstKeyFocusNode =
       FocusNode(debugLabel: 'search_first_key');
+  final FocusNode _firstResultFocusNode =
+      FocusNode(debugLabel: 'search_first_result');
   final FocusScopeNode _rightScopeNode =
       FocusScopeNode(debugLabel: 'search_right_scope');
   Timer? _debounce;
@@ -130,6 +133,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _ctrl.dispose();
     _scroll.dispose();
     _firstKeyFocusNode.dispose();
+    _firstResultFocusNode.dispose();
     _rightScopeNode.dispose();
     super.dispose();
   }
@@ -232,6 +236,9 @@ class _SearchScreenState extends State<SearchScreen> {
         _hasNext = res.hasNext;
         _loading = false;
       });
+      if (!append && items.isNotEmpty) {
+        appState.tmdb.preloadLogosForCatalog(appState.settings, items);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -293,6 +300,9 @@ class _SearchScreenState extends State<SearchScreen> {
           _hasNext = res.hasNext;
           _loading = false;
         });
+        if (!append && items.isNotEmpty) {
+          appState.tmdb.preloadLogosForCatalog(appState.settings, items);
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -305,6 +315,9 @@ class _SearchScreenState extends State<SearchScreen> {
 
   KeyEventResult _focusRightResults() {
     _rightScopeNode.requestFocus();
+    if (_firstResultFocusNode.canRequestFocus) {
+      _firstResultFocusNode.requestFocus();
+    }
     return KeyEventResult.handled;
   }
 
@@ -331,64 +344,73 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // LEVÝ KOMPAKTNÍ PANEL: Vstup + Televizní klávesnice + Filtry
+            // LEVÝ KOMPAKTNÍ PANEL: TV klávesnice, vstup a filtry
             SizedBox(
-              width: 282,
+              width: 270,
               child: FocusTraversalGroup(
                 policy: OrderedTraversalPolicy(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Vyhledávací pole (podporuje i systémovou/hardwarovou klávesnici)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: NetflixTheme.bgSurface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.16),
-                          width: 0.8,
+                    // Pole s možností rychlého otevření klávesnice přes OK
+                    TvFocusable(
+                      borderRadius: 11,
+                      focusScale: 1.01,
+                      borderWidth: 1.8,
+                      onMoveLeft: widget.onOpenSidebar,
+                      onMoveRight: _focusRightResults,
+                      onPressed: () {
+                        // Otevře systémovou klávesnici TV
+                        FocusScope.of(context).requestFocus(FocusNode());
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: NetflixTheme.bgSurface,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              CupertinoIcons.search,
+                              color: NetflixTheme.textMuted,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: CupertinoTextField(
+                                controller: _ctrl,
+                                placeholder: 'Název filmu, seriálu...',
+                                placeholderStyle: const TextStyle(
+                                  color: NetflixTheme.textMuted,
+                                  fontSize: 12.5,
+                                ),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
+                                decoration: const BoxDecoration(),
+                                onChanged: _onQueryChanged,
+                                onSubmitted: (_) {
+                                  _debounce?.cancel();
+                                  _runSearch(
+                                      append: false, recordHistory: true);
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            CupertinoIcons.search,
-                            color: NetflixTheme.textMuted,
-                            size: 17,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: CupertinoTextField(
-                              controller: _ctrl,
-                              placeholder: 'Název filmu, seriálu...',
-                              placeholderStyle: const TextStyle(
-                                color: NetflixTheme.textMuted,
-                                fontSize: 13.5,
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: const BoxDecoration(),
-                              onChanged: _onQueryChanged,
-                              onSubmitted: (_) {
-                                _debounce?.cancel();
-                                _runSearch(append: false, recordHistory: true);
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
 
-                    // Rychlé akce klávesnice: Mezera, Smazat, Vymazat
+                    // Klávesové zkratky: Mezera, ⌫, Vymazat
                     Row(
                       children: [
                         Expanded(
@@ -398,14 +420,14 @@ class _SearchScreenState extends State<SearchScreen> {
                             onPressed: () => _appendChar(' '),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: _TvKeyButton(
                             label: '⌫',
                             onPressed: _backspace,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: _TvKeyButton(
                             label: 'Vymazat',
@@ -415,17 +437,17 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
 
-                    // Televizní D-Pad klávesnice 6x6
+                    // D-Pad mřížka 6x6
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 6,
-                        crossAxisSpacing: 5,
-                        mainAxisSpacing: 5,
+                        crossAxisSpacing: 4,
+                        mainAxisSpacing: 4,
                         childAspectRatio: 1.15,
                       ),
                       itemCount: _tvKeys.length,
@@ -443,12 +465,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       },
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
 
-                    // Režim vyhledávání
+                    // Režimy vyhledávání
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                      spacing: 5,
+                      runSpacing: 5,
                       children: [
                         _modePill('multi', 'Vše', isLeftEdge: true),
                         _modePill('movie', 'Filmy'),
@@ -458,7 +480,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
 
                     if (appState.searchHistory.isNotEmpty) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -466,7 +488,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             'Nedávná hledání',
                             style: TextStyle(
                               color: NetflixTheme.textMuted,
-                              fontSize: 12,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               decoration: TextDecoration.none,
                             ),
@@ -485,7 +507,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                 'Smazat',
                                 style: TextStyle(
                                   color: NetflixTheme.textSecondary,
-                                  fontSize: 11.5,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   decoration: TextDecoration.none,
                                 ),
@@ -494,21 +516,21 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Expanded(
                         child: ListView.separated(
                           physics: const BouncingScrollPhysics(),
-                          itemCount: appState.searchHistory.take(6).length,
+                          itemCount: appState.searchHistory.take(5).length,
                           separatorBuilder: (_, __) =>
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                           itemBuilder: (_, idx) {
                             final h = appState.searchHistory[idx];
                             final q = h['query'] ?? '';
                             final m = h['mode'] ?? 'multi';
                             return TvFocusable(
                               borderRadius: 8,
-                              focusScale: 1.03,
-                              borderWidth: 1.8,
+                              focusScale: 1.02,
+                              borderWidth: 1.6,
                               onMoveLeft: widget.onOpenSidebar,
                               onMoveRight: _focusRightResults,
                               onPressed: () {
@@ -522,21 +544,21 @@ class _SearchScreenState extends State<SearchScreen> {
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 7,
+                                  horizontal: 8,
+                                  vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
                                   color: NetflixTheme.bgSurface,
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(7),
                                 ),
                                 child: Row(
                                   children: [
                                     const Icon(
                                       CupertinoIcons.clock,
-                                      size: 13,
+                                      size: 12,
                                       color: NetflixTheme.textMuted,
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
                                         q,
@@ -544,7 +566,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: Colors.white,
-                                          fontSize: 12.5,
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           decoration: TextDecoration.none,
                                         ),
@@ -563,9 +585,9 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
 
-            const SizedBox(width: 24),
+            const SizedBox(width: 20),
 
-            // PRAVÁ ČÁST: Mřížka výsledků (6 sloupců) nebo Právě nejhledanější + Žánry
+            // PRAVÁ ČÁST: Mřížka výsledků (6/7 sloupců) nebo objevování
             Expanded(
               child: FocusScope(
                 node: _rightScopeNode,
@@ -599,12 +621,12 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_loading && !hasResults) {
       return GridView.builder(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 6, bottom: 24),
+        padding: const EdgeInsets.only(top: 4, bottom: 20),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
           childAspectRatio: 2.0 / 3.0,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 14,
         ),
         itemCount: 18,
         itemBuilder: (_, __) => const ShimmerSkeleton(),
@@ -618,7 +640,7 @@ class _SearchScreenState extends State<SearchScreen> {
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: NetflixTheme.textSecondary,
-            fontSize: 15,
+            fontSize: 14,
             decoration: TextDecoration.none,
           ),
         ),
@@ -635,7 +657,7 @@ class _SearchScreenState extends State<SearchScreen> {
           'Nebyly nalezeny žádné výsledky.',
           style: TextStyle(
             color: NetflixTheme.textSecondary,
-            fontSize: 16,
+            fontSize: 15,
             decoration: TextDecoration.none,
           ),
         ),
@@ -646,13 +668,13 @@ class _SearchScreenState extends State<SearchScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: 10),
           child: Row(
             children: [
               if (_activeGenre != null) ...[
                 TvPillButton(
                   icon: CupertinoIcons.chevron_back,
-                  label: 'Zpět na žánry',
+                  label: 'Zpět',
                   active: false,
                   onMoveLeft: _focusLeftKeyboard,
                   onTap: () {
@@ -662,12 +684,12 @@ class _SearchScreenState extends State<SearchScreen> {
                     });
                   },
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Text(
                   _activeGenre!.name,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     decoration: TextDecoration.none,
                   ),
@@ -677,7 +699,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   'Výsledky pro „${_ctrl.text.trim()}“',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 19,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     decoration: TextDecoration.none,
                   ),
@@ -689,20 +711,21 @@ class _SearchScreenState extends State<SearchScreen> {
           child: _mode == 'person'
               ? GridView.builder(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.only(top: 6, bottom: 24),
+                  padding: const EdgeInsets.only(top: 4, bottom: 20),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
-                    childAspectRatio: 0.72,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 16,
+                    childAspectRatio: 0.74,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 14,
                   ),
                   itemCount: _peopleResults.length,
                   itemBuilder: (context, idx) {
                     final p = _peopleResults[idx];
                     return TvFocusable(
-                      borderRadius: 12,
-                      focusScale: 1.06,
-                      borderWidth: 2.2,
+                      focusNode: idx == 0 ? _firstResultFocusNode : null,
+                      borderRadius: 11,
+                      focusScale: 1.05,
+                      borderWidth: 2.0,
                       onMoveLeft:
                           (idx % cols == 0) ? _focusLeftKeyboard : null,
                       onPressed: () {
@@ -711,7 +734,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           appState.addSearchHistory(_mode, _ctrl.text.trim());
                         }
                         Navigator.of(context).push(
-                          CupertinoPageRoute<void>(
+                          MaterialPageRoute<void>(
                             builder: (_) => PersonScreen(
                               personId: p.id,
                               initialName: p.name,
@@ -720,7 +743,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         );
                       },
                       child: Padding(
-                        padding: const EdgeInsets.all(6),
+                        padding: const EdgeInsets.all(5),
                         child: Column(
                           children: [
                             Expanded(
@@ -728,11 +751,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                 builder: (_, c) => PersonInitialsAvatar(
                                   name: p.name,
                                   imageUrl: p.poster,
-                                  size: c.maxWidth.clamp(60.0, 96.0),
+                                  size: c.maxWidth.clamp(56.0, 88.0),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             Text(
                               p.name,
                               textAlign: TextAlign.center,
@@ -741,7 +764,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w700,
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 decoration: TextDecoration.none,
                               ),
                             ),
@@ -752,7 +775,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: NetflixTheme.textMuted,
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 decoration: TextDecoration.none,
                               ),
                             ),
@@ -765,14 +788,14 @@ class _SearchScreenState extends State<SearchScreen> {
               : GridView.builder(
                   controller: _scroll,
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.only(top: 6, bottom: 24),
+                  padding: const EdgeInsets.only(top: 4, bottom: 20),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
                     childAspectRatio: 2.0 / 3.0,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 14,
                   ),
-                  itemCount: _mediaResults.length + (_loading ? 6 : 0),
+                  itemCount: _mediaResults.length + (_loading ? cols : 0),
                   itemBuilder: (context, idx) {
                     if (idx >= _mediaResults.length) {
                       return const ShimmerSkeleton();
@@ -781,6 +804,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     final heroTag =
                         'search_${_activeGenre?.id ?? _mode}_${idx}_${it.uniqueKey}';
                     return MediaCard(
+                      focusNode: idx == 0 ? _firstResultFocusNode : null,
                       item: it,
                       portrait: true,
                       heroTag: heroTag,
@@ -822,7 +846,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 20),
       children: [
         if (trending.isNotEmpty) ...[
           const Text(
@@ -830,27 +854,28 @@ class _SearchScreenState extends State<SearchScreen> {
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w800,
-              fontSize: 18,
-              letterSpacing: -0.3,
+              fontSize: 16.5,
+              letterSpacing: -0.2,
               decoration: TextDecoration.none,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           SizedBox(
-            height: 204,
+            height: 180,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
               clipBehavior: Clip.none,
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               itemCount: trending.take(12).length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (_, idx) {
                 final it = trending[idx];
                 final heroTag = 'search_disc_${idx}_${it.uniqueKey}';
                 return MediaCard(
+                  focusNode: idx == 0 ? _firstResultFocusNode : null,
                   item: it,
-                  width: 120,
+                  width: 108,
                   portrait: true,
                   heroTag: heroTag,
                   onMoveLeft: idx == 0 ? _focusLeftKeyboard : null,
@@ -865,49 +890,49 @@ class _SearchScreenState extends State<SearchScreen> {
               },
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
         ],
         const Text(
           'Procházet žánry',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            letterSpacing: -0.3,
+            fontSize: 16.5,
+            letterSpacing: -0.2,
             decoration: TextDecoration.none,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 5,
-            childAspectRatio: 1.75,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            childAspectRatio: 1.8,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
           ),
           itemCount: _genreTiles.length,
           itemBuilder: (_, idx) {
             final g = _genreTiles[idx];
             return TvFocusable(
-              borderRadius: 12,
-              focusScale: 1.06,
-              borderWidth: 2.2,
+              borderRadius: 11,
+              focusScale: 1.05,
+              borderWidth: 2.0,
               onMoveLeft: (idx % 5 == 0) ? _focusLeftKeyboard : null,
               onPressed: () => _openGenre(g),
               child: Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(9),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: g.colors,
                   ),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 0.7,
+                    color: Colors.white.withValues(alpha: 0.10),
+                    width: 0.6,
                   ),
                 ),
                 child: Stack(
@@ -921,7 +946,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          fontSize: 14,
+                          fontSize: 13,
                           decoration: TextDecoration.none,
                         ),
                       ),
@@ -929,11 +954,11 @@ class _SearchScreenState extends State<SearchScreen> {
                     Align(
                       alignment: Alignment.bottomRight,
                       child: Opacity(
-                        opacity: 0.25,
+                        opacity: 0.22,
                         child: Icon(
                           g.icon,
                           color: Colors.white,
-                          size: 32,
+                          size: 28,
                         ),
                       ),
                     ),
@@ -977,19 +1002,19 @@ class _TvKeyButtonState extends State<_TvKeyButton> {
     return TvFocusable(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
-      borderRadius: 8,
+      borderRadius: 7,
       focusScale: 1.08,
-      borderWidth: 2.0,
+      borderWidth: 1.8,
       autoScrollIntoView: false,
       onMoveLeft: widget.onMoveLeft,
       onMoveRight: widget.onMoveRight,
       onFocusChanged: (f) => setState(() => _focused = f),
       onPressed: widget.onPressed,
       child: Container(
-        height: 34,
+        height: 32,
         decoration: BoxDecoration(
-          color: _focused ? Colors.white : const Color(0xFF181820),
-          borderRadius: BorderRadius.circular(6),
+          color: _focused ? Colors.white : const Color(0xFF171720),
+          borderRadius: BorderRadius.circular(5.5),
         ),
         alignment: Alignment.center,
         child: Text(
@@ -997,7 +1022,7 @@ class _TvKeyButtonState extends State<_TvKeyButton> {
           maxLines: 1,
           style: TextStyle(
             color: _focused ? Colors.black : Colors.white,
-            fontSize: widget.label.length > 2 ? 11.5 : 13.5,
+            fontSize: widget.label.length > 2 ? 11 : 13,
             fontWeight: FontWeight.w700,
             decoration: TextDecoration.none,
           ),

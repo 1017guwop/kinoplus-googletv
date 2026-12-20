@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/app_state.dart';
 import '../theme/netflix_theme.dart';
+import '../widgets/detail_sheet.dart';
 import '../widgets/media_card.dart';
 import '../widgets/stream_sheet.dart';
 import '../widgets/trailer_player_sheet.dart';
@@ -16,14 +17,12 @@ class DetailScreen extends StatefulWidget {
   final String mediaType;
   final int tmdbId;
   final MediaItem? fallback;
-  final String? heroTag;
 
   const DetailScreen({
     super.key,
     required this.mediaType,
     required this.tmdbId,
     this.fallback,
-    this.heroTag,
   });
 
   @override
@@ -99,7 +98,6 @@ class _DetailScreenState extends State<DetailScreen> {
   void _openStreamsMain() {
     final item = _detail?.item ?? widget.fallback;
     if (item == null) return;
-    AppHaptics.light();
     if (item.mediaType == 'tv') {
       if (_episodes.isNotEmpty) {
         _playEpisode(_episodes.first);
@@ -117,7 +115,6 @@ class _DetailScreenState extends State<DetailScreen> {
   void _playEpisode(TvEpisode ep) {
     final item = _detail?.item ?? widget.fallback;
     if (item == null) return;
-    AppHaptics.light();
     showStreamPickerSheet(
       context,
       PlayContext.fromMediaItem(
@@ -164,21 +161,18 @@ class _DetailScreenState extends State<DetailScreen> {
     final vod = item?.vodInfo;
     final portraitW = TvScale.portraitCardWidth(context, withSidebar: false);
 
+    // Čisté statické zobrazení bez Hero widgetu (eliminuje glitch překrytí)
     Widget backdropImg = bgUrl.isNotEmpty
         ? CachedNetworkImage(
             imageUrl: bgUrl,
             fit: BoxFit.cover,
             alignment: Alignment.centerRight,
             memCacheWidth: 1280,
-            fadeInDuration: const Duration(milliseconds: 200),
+            fadeInDuration: const Duration(milliseconds: 140),
             errorWidget: (_, __, ___) =>
                 Image.asset('assets/fanart.jpg', fit: BoxFit.cover),
           )
         : Image.asset('assets/fanart.jpg', fit: BoxFit.cover);
-
-    if (widget.heroTag != null) {
-      backdropImg = Hero(tag: widget.heroTag!, child: backdropImg);
-    }
 
     return Focus(
       onKeyEvent: (_, event) {
@@ -302,6 +296,8 @@ class _DetailScreenState extends State<DetailScreen> {
                                 fit: BoxFit.contain,
                                 alignment: Alignment.centerLeft,
                                 memCacheWidth: 520,
+                                fadeInDuration:
+                                    const Duration(milliseconds: 140),
                                 errorWidget: (_, __, ___) =>
                                     _DetailTitle(item.title),
                               ),
@@ -380,7 +376,6 @@ class _DetailScreenState extends State<DetailScreen> {
                         ],
                         const SizedBox(height: 16),
 
-                        // Jednotné pořadí: Přehrát, Můj seznam, Trailer, Zdroje
                         FocusTraversalGroup(
                           policy: OrderedTraversalPolicy(),
                           child: Wrap(
@@ -567,23 +562,16 @@ class _DetailScreenState extends State<DetailScreen> {
                         separatorBuilder: (_, __) => const SizedBox(width: 10),
                         itemBuilder: (context, idx) {
                           final sim = _detail!.similar[idx];
-                          final simTag =
-                              'detail_sim_${widget.tmdbId}_${idx}_${sim.uniqueKey}';
                           return MediaCard(
                             item: sim,
                             width: portraitW,
                             portrait: true,
-                            heroTag: simTag,
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => DetailScreen(
-                                    mediaType: sim.mediaType,
-                                    tmdbId: sim.id,
-                                    fallback: sim,
-                                    heroTag: simTag,
-                                  ),
-                                ),
+                              showTitleDetailModal(
+                                context,
+                                sim.mediaType,
+                                sim.id,
+                                fallback: sim,
                               );
                             },
                           );
@@ -787,7 +775,6 @@ class _TvCastCard extends StatelessWidget {
         focusScale: 1.05,
         borderWidth: 2.0,
         onPressed: () {
-          AppHaptics.selection();
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => PersonScreen(

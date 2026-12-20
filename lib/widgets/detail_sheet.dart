@@ -15,29 +15,25 @@ Future<void> showTitleDetailModal(
     return showStreamPickerSheet(context, PlayContext.fromMediaItem(fallback));
   }
 
+  // Plynulý přechod celé stránky (FadeTransition 180 ms) bez rozbité Hero animace
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: true,
-      transitionDuration: const Duration(milliseconds: 240),
-      reverseTransitionDuration: const Duration(milliseconds: 200),
+      transitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 160),
       pageBuilder: (_, __, ___) => DetailScreen(
         mediaType: mediaType,
         tmdbId: tmdbId,
         fallback: fallback,
-        heroTag: heroTag,
       ),
       transitionsBuilder: (_, animation, __, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
         return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
-            child: child,
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
           ),
+          child: child,
         );
       },
     ),

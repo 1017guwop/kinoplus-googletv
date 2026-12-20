@@ -24,8 +24,6 @@ class MyNetflixScreen extends StatelessWidget {
     required Future<void> Function(Set<String> keys) onConfirmDelete,
   }) async {
     if (items.isEmpty) return;
-    AppHaptics.light();
-
     String keyOf(MediaItem it) => isHistory ? it.historyKey : it.uniqueKey;
     final selected = <String>{};
 
@@ -109,7 +107,6 @@ class MyNetflixScreen extends StatelessWidget {
                                     allSelected ? 'Zrušit výběr' : 'Vybrat vše',
                                 active: allSelected,
                                 onTap: () {
-                                  AppHaptics.selection();
                                   setModalState(() {
                                     if (allSelected) {
                                       selected.clear();
@@ -152,7 +149,6 @@ class MyNetflixScreen extends StatelessWidget {
                                 focusScale: 1.02,
                                 borderWidth: 2.2,
                                 onPressed: () {
-                                  AppHaptics.selection();
                                   setModalState(() {
                                     if (isSelected) {
                                       selected.remove(key);
@@ -246,7 +242,6 @@ class MyNetflixScreen extends StatelessWidget {
                                     : 'Smazat vybrané (${selected.length})',
                                 onPressed: () async {
                                   if (selected.isEmpty) return;
-                                  AppHaptics.medium();
                                   final toDelete = Set<String>.from(selected);
                                   Navigator.of(ctx).pop();
                                   await onConfirmDelete(toDelete);
@@ -339,6 +334,7 @@ class MyNetflixScreen extends StatelessWidget {
                             icon: CupertinoIcons.trash,
                             label: 'Správa historie',
                             active: false,
+                            onMoveLeft: onOpenSidebar,
                             onTap: () => _openSelectiveDeleteModal(
                               context,
                               title: 'Rozkoukané',
@@ -412,7 +408,7 @@ class MyNetflixScreen extends StatelessWidget {
             ),
           ),
 
-          // 2. Můj seznam (6-sloupcová mřížka)
+          // 2. Můj seznam (6/7-sloupcová mřížka s bezpečným návratem doleva)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -438,6 +434,7 @@ class MyNetflixScreen extends StatelessWidget {
                       icon: CupertinoIcons.trash,
                       label: 'Upravit seznam',
                       active: false,
+                      onMoveLeft: onOpenSidebar,
                       onTap: () => _openSelectiveDeleteModal(
                         context,
                         title: 'Můj seznam',
