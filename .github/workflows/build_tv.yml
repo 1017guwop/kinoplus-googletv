@@ -27,6 +27,38 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Ensure assets exist & normalize casing
+        shell: python3 {0}
+        run: |
+          import os
+          import shutil
+          import struct
+          import zlib
+
+          os.makedirs("assets", exist_ok=True)
+
+          # Sjednocení případných velkých/malých písmen (Windows vs Linux)
+          existing = {f.lower(): f for f in os.listdir("assets") if os.path.isfile(os.path.join("assets", f))}
+          for target in ("icon.png", "logo.png", "fanart.jpg"):
+              if target not in os.listdir("assets") and target in existing:
+                  shutil.move(os.path.join("assets", existing[target]), os.path.join("assets", target))
+
+          def write_png(path, w, h, r, g, b, a=255):
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+              raw = b"".join(b"\x00" + bytes([r, g, b, a]) * w for _ in range(h))
+              ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
+              idat = zlib.compress(raw, 9)
+              with open(path, "wb") as f:
+                  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+
+          if not os.path.exists("assets/icon.png"):
+              write_png("assets/icon.png", 192, 192, 229, 9, 20, 255)
+          if not os.path.exists("assets/logo.png"):
+              write_png("assets/logo.png", 320, 180, 229, 9, 20, 255)
+          if not os.path.exists("assets/fanart.jpg"):
+              write_png("assets/fanart.jpg", 320, 180, 10, 10, 12, 255)
+
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name kinoplus --org cz.kinoplus .
 
@@ -41,7 +73,7 @@ jobs:
           ANDROID_NS = "http://schemas.android.com/apk/res/android"
           ET.register_namespace("android", ANDROID_NS)
 
-          # 1. TV Banner drawable (320x180 style banner resource)
+          # 1. TV Banner drawable
           res_drawable = os.path.join("android", "app", "src", "main", "res", "drawable-xhdpi")
           os.makedirs(res_drawable, exist_ok=True)
           banner_src = "assets/logo.png" if os.path.exists("assets/logo.png") else "assets/icon.png"
