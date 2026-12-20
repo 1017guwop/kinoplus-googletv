@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -104,6 +103,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   final TextEditingController _ctrl = TextEditingController();
   final ScrollController _scroll = ScrollController();
+  final FocusNode _searchTileNode = FocusNode(debugLabel: 'search_input_tile');
+  final FocusNode _searchInputNode = FocusNode(debugLabel: 'search_input_text');
   final FocusNode _firstKeyFocusNode =
       FocusNode(debugLabel: 'search_first_key');
   final FocusNode _firstResultFocusNode =
@@ -112,6 +113,8 @@ class _SearchScreenState extends State<SearchScreen> {
       FocusScopeNode(debugLabel: 'search_right_scope');
   Timer? _debounce;
 
+  bool _searchTileFocused = false;
+  bool _editingSearch = false;
   String _mode = 'multi';
   bool _loading = false;
   String? _error;
@@ -125,17 +128,46 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _searchInputNode.addListener(_onInputFocusChanged);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchInputNode.removeListener(_onInputFocusChanged);
     _ctrl.dispose();
     _scroll.dispose();
+    _searchTileNode.dispose();
+    _searchInputNode.dispose();
     _firstKeyFocusNode.dispose();
     _firstResultFocusNode.dispose();
     _rightScopeNode.dispose();
     super.dispose();
+  }
+
+  void _onInputFocusChanged() {
+    if (!_searchInputNode.hasFocus && _editingSearch && mounted) {
+      setState(() => _editingSearch = false);
+    }
+  }
+
+  void _startSearchEditing() {
+    AppHaptics.selection();
+    setState(() => _editingSearch = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editingSearch) {
+        _searchInputNode.requestFocus();
+      }
+    });
+  }
+
+  void _stopSearchEditing() {
+    if (!_editingSearch) return;
+    _searchInputNode.unfocus();
+    setState(() => _editingSearch = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchTileNode.requestFocus();
+    });
   }
 
   void _onScroll() {
@@ -195,7 +227,7 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 320), () {
+    _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
       _runSearch(append: false, recordHistory: false);
     });
@@ -237,7 +269,11 @@ class _SearchScreenState extends State<SearchScreen> {
         _loading = false;
       });
       if (!append && items.isNotEmpty) {
-        appState.tmdb.preloadLogosForCatalog(appState.settings, items);
+        appState.tmdb.preloadLogosForCatalog(
+          appState.settings,
+          items,
+          context: context,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -301,7 +337,11 @@ class _SearchScreenState extends State<SearchScreen> {
           _loading = false;
         });
         if (!append && items.isNotEmpty) {
-          appState.tmdb.preloadLogosForCatalog(appState.settings, items);
+          appState.tmdb.preloadLogosForCatalog(
+            appState.settings,
+            items,
+            context: context,
+          );
         }
       }
     } catch (e) {
@@ -344,7 +384,7 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // LEVÝ KOMPAKTNÍ PANEL: TV klávesnice, vstup a filtry
+            // LEVÝ KOMPAKTNÍ PANEL: TV vstup (OK = klávesnice) + D-Pad klávesnice + filtry
             SizedBox(
               width: 270,
               child: FocusTraversalGroup(
@@ -352,65 +392,114 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Pole s možností rychlého otevření klávesnice přes OK
-                    TvFocusable(
-                      borderRadius: 11,
-                      focusScale: 1.01,
-                      borderWidth: 1.8,
-                      onMoveLeft: widget.onOpenSidebar,
-                      onMoveRight: _focusRightResults,
-                      onPressed: () {
-                        // Otevře systémovou klávesnici TV
-                        FocusScope.of(context).requestFocus(FocusNode());
+                    Focus(
+                      focusNode: _searchTileNode,
+                      onFocusChange: (f) {
+                        if (_searchTileFocused != f) {
+                          setState(() => _searchTileFocused = f);
+                        }
                       },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: NetflixTheme.bgSurface,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              CupertinoIcons.search,
-                              color: NetflixTheme.textMuted,
-                              size: 16,
+                      onKeyEvent: (_, event) {
+                        if (event is! KeyDownEvent) {
+                          return KeyEventResult.ignored;
+                        }
+                        final key = event.logicalKey;
+                        if (_editingSearch) {
+                          if (key == LogicalKeyboardKey.escape ||
+                              key == LogicalKeyboardKey.goBack) {
+                            _stopSearchEditing();
+                            return KeyEventResult.handled;
+                          }
+                          return KeyEventResult.ignored;
+                        }
+                        if (key == LogicalKeyboardKey.arrowLeft &&
+                            widget.onOpenSidebar != null) {
+                          return widget.onOpenSidebar!();
+                        }
+                        if (key == LogicalKeyboardKey.arrowRight) {
+                          return _focusRightResults();
+                        }
+                        if (key == LogicalKeyboardKey.select ||
+                            key == LogicalKeyboardKey.enter ||
+                            key == LogicalKeyboardKey.numpadEnter ||
+                            key == LogicalKeyboardKey.gameButtonA) {
+                          _startSearchEditing();
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _startSearchEditing,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (_searchTileFocused || _editingSearch)
+                                ? const Color(0xFF262632)
+                                : NetflixTheme.bgSurface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: (_searchTileFocused || _editingSearch)
+                                  ? Colors.white.withValues(alpha: 0.75)
+                                  : Colors.transparent,
+                              width: 1.6,
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: CupertinoTextField(
-                                controller: _ctrl,
-                                placeholder: 'Název filmu, seriálu...',
-                                placeholderStyle: const TextStyle(
-                                  color: NetflixTheme.textMuted,
-                                  fontSize: 12.5,
-                                ),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                decoration: const BoxDecoration(),
-                                onChanged: _onQueryChanged,
-                                onSubmitted: (_) {
-                                  _debounce?.cancel();
-                                  _runSearch(
-                                      append: false, recordHistory: true);
-                                },
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                CupertinoIcons.search,
+                                color: NetflixTheme.textMuted,
+                                size: 16,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ExcludeFocus(
+                                  excluding: !_editingSearch,
+                                  child: IgnorePointer(
+                                    ignoring: !_editingSearch,
+                                    child: CupertinoTextField(
+                                      controller: _ctrl,
+                                      focusNode: _searchInputNode,
+                                      placeholder: 'OK = psát název...',
+                                      placeholderStyle: const TextStyle(
+                                        color: NetflixTheme.textMuted,
+                                        fontSize: 12.5,
+                                      ),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      cursorColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 6,
+                                      ),
+                                      decoration: const BoxDecoration(),
+                                      onChanged: _onQueryChanged,
+                                      onSubmitted: (_) {
+                                        _debounce?.cancel();
+                                        _runSearch(
+                                          append: false,
+                                          recordHistory: true,
+                                        );
+                                        _stopSearchEditing();
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 8),
 
-                    // Klávesové zkratky: Mezera, ⌫, Vymazat
                     Row(
                       children: [
                         Expanded(
@@ -439,7 +528,6 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     const SizedBox(height: 6),
 
-                    // D-Pad mřížka 6x6
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -467,7 +555,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Režimy vyhledávání
                     Wrap(
                       spacing: 5,
                       runSpacing: 5,
@@ -587,7 +674,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
             const SizedBox(width: 20),
 
-            // PRAVÁ ČÁST: Mřížka výsledků (6/7 sloupců) nebo objevování
+            // PRAVÁ ČÁST: Mřížka výsledků (6 sloupců)
             Expanded(
               child: FocusScope(
                 node: _rightScopeNode,
@@ -801,13 +888,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       return const ShimmerSkeleton();
                     }
                     final it = _mediaResults[idx];
-                    final heroTag =
-                        'search_${_activeGenre?.id ?? _mode}_${idx}_${it.uniqueKey}';
                     return MediaCard(
                       focusNode: idx == 0 ? _firstResultFocusNode : null,
                       item: it,
                       portrait: true,
-                      heroTag: heroTag,
                       onMoveLeft:
                           (idx % cols == 0) ? _focusLeftKeyboard : null,
                       onFocused: () {
@@ -830,7 +914,6 @@ class _SearchScreenState extends State<SearchScreen> {
                           it.mediaType,
                           it.id,
                           fallback: it,
-                          heroTag: heroTag,
                         );
                       },
                     );
@@ -871,20 +954,17 @@ class _SearchScreenState extends State<SearchScreen> {
               separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (_, idx) {
                 final it = trending[idx];
-                final heroTag = 'search_disc_${idx}_${it.uniqueKey}';
                 return MediaCard(
                   focusNode: idx == 0 ? _firstResultFocusNode : null,
                   item: it,
                   width: 108,
                   portrait: true,
-                  heroTag: heroTag,
                   onMoveLeft: idx == 0 ? _focusLeftKeyboard : null,
                   onTap: () => showTitleDetailModal(
                     context,
                     it.mediaType,
                     it.id,
                     fallback: it,
-                    heroTag: heroTag,
                   ),
                 );
               },

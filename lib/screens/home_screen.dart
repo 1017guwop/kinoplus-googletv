@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -35,13 +36,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _heroDebounce;
   final Map<String, MediaItem> _hydratedCache = {};
   final Set<String> _hydratingKeys = {};
+  final Set<String> _preloadedRowSignatures = {};
 
   final FocusNode _heroPlayFocusNode =
       FocusNode(debugLabel: 'home_hero_play');
   final FocusNode _firstRowCardFocusNode =
       FocusNode(debugLabel: 'home_first_card');
 
-  // Stav pro sekce Filmy a Seriály (Hero Banner + horizontální karusely kategorií)
   bool _catalogLoading = false;
   bool _catalogLoaded = false;
   String? _catalogError;
@@ -63,6 +64,74 @@ class _HomeScreenState extends State<HomeScreen> {
     _heroPlayFocusNode.dispose();
     _firstRowCardFocusNode.dispose();
     super.dispose();
+  }
+
+  void _prewarmRowLogos(List<MediaItem> items) {
+    if (items.isEmpty || !mounted) return;
+    final sig = '${items.first.uniqueKey}_${items.length}';
+    if (!_preloadedRowSignatures.add(sig)) return;
+
+    final appState = AppStateScope.of(context);
+    if (!appState.settings.hasTmdbKey) return;
+
+    appState.tmdb.preloadLogosForCatalog(
+      appState.settings,
+      items,
+      context: context,
+    );
+
+    // Dávkové před-hydratování log pro prvních 10 karet v řádku, aby Hero nikdy neproblikával
+    unawaited(() async {
+      for (final it in items.take(10)) {
+        if (!mounted) return;
+        if (it.id <= 0 || _hydratedCache.containsKey(it.uniqueKey)) continue;
+        try {
+          final det = await appState.tmdb.getDetailCached(
+            appState.settings,
+            it.mediaType,
+            it.id,
+          );
+          final logo = (det['clearlogo'] ?? '').toString();
+          final updated = it.copyWith(
+            imdbId: it.imdbId.isNotEmpty
+                ? it.imdbId
+                : (det['imdb_id'] ?? '').toString(),
+            clearlogo: logo.isNotEmpty ? logo : it.clearlogo,
+            landscape: ((det['landscape'] ?? '').toString().isNotEmpty)
+                ? det['landscape'].toString()
+                : it.landscape,
+            fanart: ((det['fanart'] ?? '').toString().isNotEmpty)
+                ? det['fanart'].toString()
+                : it.fanart,
+            duration: it.duration > 0
+                ? it.duration
+                : ((det['duration'] as int?) ?? 0),
+            genres: it.genres.isNotEmpty
+                ? it.genres
+                : List<String>.from((det['genres'] ?? const []) as List),
+            overview: it.overview.isNotEmpty
+                ? it.overview
+                : (det['overview'] ?? '').toString(),
+            rating: it.rating > 0
+                ? it.rating
+                : ((det['rating'] as num?)?.toDouble() ?? 0.0),
+            altTitles: it.altTitles.isNotEmpty
+                ? it.altTitles
+                : List<String>.from((det['alt_titles'] ?? const []) as List),
+            vodInfo: it.vodInfo ?? VodInfo.tryParse(det['vod_info']),
+          );
+          _hydratedCache[it.uniqueKey] = updated;
+          if (logo.isNotEmpty && mounted) {
+            unawaited(
+              precacheImage(
+                CachedNetworkImageProvider(logo, maxWidth: 500),
+                context,
+              ).catchError((_) {}),
+            );
+          }
+        } catch (_) {}
+      }
+    }());
   }
 
   Future<void> _hydrateHeroItemIfNeeded(MediaItem item) async {
@@ -92,13 +161,18 @@ class _HomeScreenState extends State<HomeScreen> {
         item.mediaType,
         item.id,
       );
+      final logo = (det['clearlogo'] ?? '').toString();
+      if (logo.isNotEmpty && mounted) {
+        await precacheImage(
+          CachedNetworkImageProvider(logo, maxWidth: 500),
+          context,
+        ).catchError((_) {});
+      }
       final updated = item.copyWith(
         imdbId: item.imdbId.isNotEmpty
             ? item.imdbId
             : (det['imdb_id'] ?? '').toString(),
-        clearlogo: ((det['clearlogo'] ?? '').toString().isNotEmpty)
-            ? det['clearlogo'].toString()
-            : item.clearlogo,
+        clearlogo: logo.isNotEmpty ? logo : item.clearlogo,
         landscape: ((det['landscape'] ?? '').toString().isNotEmpty)
             ? det['landscape'].toString()
             : item.landscape,
@@ -137,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onCardFocused(MediaItem item) {
     _heroDebounce?.cancel();
-    _heroDebounce = Timer(const Duration(milliseconds: 85), () {
+    _heroDebounce = Timer(const Duration(milliseconds: 70), () {
       if (!mounted) return;
       final effective = _hydratedCache[item.uniqueKey] ?? item;
       if (_focusedHeroItem?.uniqueKey != effective.uniqueKey ||
@@ -172,15 +246,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final baseResults = await Future.wait([
-        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'popular'),
+        appState.tmdb
+            .fetchFeed(appState.settings, mediaType: mediaType, feed: 'popular'),
         appState.tmdb.fetchFeed(
           appState.settings,
           mediaType: mediaType,
           feed: isTv ? 'on_the_air' : 'new_releases',
         ),
-        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'top_rated'),
-        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'cz_sk'),
-        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'kids'),
+        appState.tmdb.fetchFeed(
+            appState.settings, mediaType: mediaType, feed: 'top_rated'),
+        appState.tmdb
+            .fetchFeed(appState.settings, mediaType: mediaType, feed: 'cz_sk'),
+        appState.tmdb
+            .fetchFeed(appState.settings, mediaType: mediaType, feed: 'kids'),
       ]);
 
       final rows = <_HomeRowSpec>[
@@ -227,7 +305,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       });
 
-      // Na pozadí dotáhnout dabované novinky a řádky pro jednotlivé žánry
+      for (final r in rows.take(2)) {
+        _prewarmRowLogos(r.items);
+      }
+
       unawaited(_loadExtraCatalogRows(mediaType, prefix));
     } catch (e) {
       if (!mounted) return;
@@ -303,7 +384,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted || extraRows.isEmpty) return;
 
-    // Vložit dabované hned za Novinky a žánrové řádky pod ně
     final updated = List<_HomeRowSpec>.from(_catalogRows);
     final dubbed = extraRows.where((r) => r.scopeKey.endsWith('_dub')).toList();
     final genresRows =
@@ -346,13 +426,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openDetail(MediaItem item, {String? heroTag}) {
+  void _openDetail(MediaItem item) {
     showTitleDetailModal(
       context,
       item.mediaType,
       item.id,
       fallback: item,
-      heroTag: heroTag,
     );
   }
 
@@ -477,6 +556,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final rows = isHome ? _buildHomeRows(appState) : _catalogRows;
+
+    if (isHome && rows.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final r in rows.take(3)) {
+          _prewarmRowLogos(r.items);
+        }
+      });
+    }
+
     final baseHero = _focusedHeroItem ?? _defaultHeroItem(appState);
     final heroDisplay = baseHero != null
         ? (_hydratedCache[baseHero.uniqueKey] ?? baseHero)
@@ -503,7 +592,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     }
                   : null,
               onPlay: _playItem,
-              onInfo: (it) => _openDetail(it),
+              onInfo: _openDetail,
             ),
           Expanded(
             child: ListView.builder(
@@ -573,7 +662,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, idx) {
                   final it = spec.items[idx];
-                  final heroTag = '${spec.scopeKey}_${idx}_${it.uniqueKey}';
                   return MediaCard(
                     item: it,
                     focusNode:
@@ -584,7 +672,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     showProgress: spec.showProgress,
                     rankNumber:
                         (spec.rankedTop10 && idx < 10) ? idx + 1 : null,
-                    heroTag: heroTag,
                     scrollAlignment: 0.28,
                     onMoveLeft: idx == 0 ? widget.onOpenSidebar : null,
                     onMoveUp: (isFirstRow && hasHeroAbove)
@@ -605,7 +692,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           PlayContext.fromMediaItem(it),
                         );
                       } else {
-                        _openDetail(it, heroTag: heroTag);
+                        _openDetail(it);
                       }
                     },
                   );

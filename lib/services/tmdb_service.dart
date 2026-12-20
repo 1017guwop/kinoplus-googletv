@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 
@@ -265,7 +266,6 @@ class TmdbService {
     valid.sort((a, b) {
       final rA = langRank(a['iso_639_1']);
       final rB = langRank(b['iso_639_1']);
-      if (rA != rB) return rB.compareTo(a['iso_639_1'] == null ? -1 : 1);
       if (rA != rB) return rB.compareTo(rA);
       final pngA =
           a['file_path'].toString().toLowerCase().endsWith('.png') ? 1 : 0;
@@ -304,19 +304,25 @@ class TmdbService {
     }
   }
 
-  /// Přednačtení (preloading) log do paměti pro zobrazené tituly na obrazovce
-  void preloadLogosForCatalog(AppSettings settings, List<MediaItem> items) {
+  /// Skutečné přednačtení (preloading) log do diskové i RAM mezipaměti
+  void preloadLogosForCatalog(
+    AppSettings settings,
+    List<MediaItem> items, {
+    BuildContext? context,
+  }) {
     if (!settings.hasTmdbKey || items.isEmpty) return;
-    for (final it in items.take(18)) {
+    for (final it in items.take(14)) {
       if (it.id <= 0 || _preloadedLogos.contains(it.uniqueKey)) continue;
       _preloadedLogos.add(it.uniqueKey);
       unawaited(() async {
         try {
           final det = await getDetailCached(settings, it.mediaType, it.id);
           final logo = (det['clearlogo'] ?? '').toString();
-          if (logo.isNotEmpty) {
-            final imageProvider = NetworkImage(logo);
-            unawaited(imageProvider.obtainKey(const ImageConfiguration()));
+          if (logo.isNotEmpty && context != null && context.mounted) {
+            await precacheImage(
+              CachedNetworkImageProvider(logo, maxWidth: 500),
+              context,
+            );
           }
         } catch (_) {}
       }());
@@ -448,7 +454,7 @@ class TmdbService {
       if (vodInfo != null) 'vod_info': vodInfo.toJson(),
       'af_images_ok': true,
       'vod_ok': true,
-      'logo_v3': true,
+      'logo_v4': true,
       'expires_at': nowSec + cacheTtlSec,
     };
   }
@@ -469,7 +475,7 @@ class TmdbService {
         cached.containsKey('imdb_id') &&
         cached['af_images_ok'] == true &&
         cached['vod_ok'] == true &&
-        cached['logo_v3'] == true) {
+        cached['logo_v4'] == true) {
       return cached;
     }
 
