@@ -1,0 +1,157 @@
+name: Build KinoPlus Google TV (Android TV APK)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-android-tv:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform project
+        run: flutter create --platforms=android --project-name kinoplus --org cz.kinoplus .
+
+      - name: Configure Android TV Manifest, Banner & Gradle
+        shell: python3 {0}
+        run: |
+          import os
+          import re
+          import shutil
+          import xml.etree.ElementTree as ET
+
+          ANDROID_NS = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ANDROID_NS)
+
+          # 1. TV Banner drawable (320x180 style banner resource)
+          res_drawable = os.path.join("android", "app", "src", "main", "res", "drawable-xhdpi")
+          os.makedirs(res_drawable, exist_ok=True)
+          banner_src = "assets/logo.png" if os.path.exists("assets/logo.png") else "assets/icon.png"
+          if os.path.exists(banner_src):
+              shutil.copyfile(banner_src, os.path.join(res_drawable, "tv_banner.png"))
+
+          # 2. Patch AndroidManifest.xml for Google TV / Android TV Leanback
+          manifest_path = os.path.join("android", "app", "src", "main", "AndroidManifest.xml")
+          tree = ET.parse(manifest_path)
+          root = tree.getroot()
+
+          def ensure_permission(name):
+              for el in root.findall("uses-permission"):
+                  if el.get(f"{{{ANDROID_NS}}}name") == name:
+                      return
+              el = ET.Element("uses-permission")
+              el.set(f"{{{ANDROID_NS}}}name", name)
+              root.insert(0, el)
+
+          def ensure_feature(name, required="false"):
+              for el in root.findall("uses-feature"):
+                  if el.get(f"{{{ANDROID_NS}}}name") == name:
+                      el.set(f"{{{ANDROID_NS}}}required", required)
+                      return
+              el = ET.Element("uses-feature")
+              el.set(f"{{{ANDROID_NS}}}name", name)
+              el.set(f"{{{ANDROID_NS}}}required", required)
+              root.insert(0, el)
+
+          ensure_permission("android.permission.INTERNET")
+          ensure_permission("android.permission.WAKE_LOCK")
+          ensure_feature("android.hardware.touchscreen", "false")
+          ensure_feature("android.hardware.faketouch", "false")
+          ensure_feature("android.software.leanback", "false")
+
+          app = root.find("application")
+          if app is not None:
+              app.set(f"{{{ANDROID_NS}}}label", "KinoPlus")
+              app.set(f"{{{ANDROID_NS}}}usesCleartextTraffic", "true")
+              if os.path.exists(os.path.join(res_drawable, "tv_banner.png")):
+                  app.set(f"{{{ANDROID_NS}}}banner", "@drawable/tv_banner")
+
+              for activity in app.findall("activity"):
+                  act_name = activity.get(f"{{{ANDROID_NS}}}name", "")
+                  if "MainActivity" in act_name:
+                      activity.set(f"{{{ANDROID_NS}}}screenOrientation", "landscape")
+                      activity.set(f"{{{ANDROID_NS}}}launchMode", "singleTop")
+                      has_leanback = False
+                      main_intent_filter = None
+                      for ifilter in activity.findall("intent-filter"):
+                          for cat in ifilter.findall("category"):
+                              cname = cat.get(f"{{{ANDROID_NS}}}name", "")
+                              if cname == "android.intent.category.LEANBACK_LAUNCHER":
+                                  has_leanback = True
+                              if cname == "android.intent.category.LAUNCHER":
+                                  main_intent_filter = ifilter
+                      if not has_leanback:
+                          target_filter = main_intent_filter or activity.find("intent-filter")
+                          if target_filter is None:
+                              target_filter = ET.SubElement(activity, "intent-filter")
+                              act = ET.SubElement(target_filter, "action")
+                              act.set(f"{{{ANDROID_NS}}}name", "android.intent.action.MAIN")
+                          cat = ET.SubElement(target_filter, "category")
+                          cat.set(f"{{{ANDROID_NS}}}name", "android.intent.category.LEANBACK_LAUNCHER")
+
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+
+          # 3. Ensure minSdk >= 23 in build.gradle / build.gradle.kts
+          for gradle_file in [
+              os.path.join("android", "app", "build.gradle.kts"),
+              os.path.join("android", "app", "build.gradle"),
+          ]:
+              if os.path.exists(gradle_file):
+                  with open(gradle_file, "r", encoding="utf-8") as f:
+                      content = f.read()
+                  content = re.sub(
+                      r"minSdk\s*=\s*(?:flutter\.minSdkVersion|\d+)",
+                      "minSdk = 23",
+                      content,
+                  )
+                  content = re.sub(
+                      r"minSdkVersion\s+(?:flutter\.minSdkVersion|\d+)",
+                      "minSdkVersion 23",
+                      content,
+                  )
+                  with open(gradle_file, "w", encoding="utf-8") as f:
+                      f.write(content)
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Pre-fetch libmpv Android native jars (avoid GitHub HTTP 406 in Gradle)
+        run: |
+          mkdir -p build/media_kit_libs_android_video/v1.1.7
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            curl -fsSL -L \
+              "https://github.com/media-kit/libmpv-android-video-build/releases/download/v1.1.7/default-${abi}.jar" \
+              -o "build/media_kit_libs_android_video/v1.1.7/default-${abi}.jar"
+          done
+
+      - name: Build Android TV Release APK
+        run: flutter build apk --release
+
+      - name: Package KinoPlus-TV.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk KinoPlus-TV.apk
+
+      - name: Upload KinoPlus-TV.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinoPlus-TV
+          path: KinoPlus-TV.apk
+          if-no-files-found: error
+          retention-days: 30
