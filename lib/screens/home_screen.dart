@@ -33,37 +33,26 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   MediaItem? _focusedHeroItem;
   Timer? _heroDebounce;
+  final Map<String, MediaItem> _hydratedCache = {};
+  final Set<String> _hydratingKeys = {};
 
   final FocusNode _heroPlayFocusNode =
       FocusNode(debugLabel: 'home_hero_play');
   final FocusNode _firstRowCardFocusNode =
       FocusNode(debugLabel: 'home_first_card');
 
-  // Stav pro pohledy Filmy / Seriály (6-sloupcová TV mřížka)
-  final ScrollController _gridScroll = ScrollController();
-  String _catalogFeed = 'popular';
-  int? _selectedGenreId;
-  List<MediaItem> _gridItems = [];
-  int _gridPage = 1;
-  int _gridTmdbPage = 1;
-  bool _gridHasNext = false;
-  bool _gridLoading = false;
-  String? _gridError;
-  bool _catalogInitialized = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _gridScroll.addListener(_onGridScroll);
-  }
+  // Stav pro sekce Filmy a Seriály (Hero Banner + horizontální karusely kategorií)
+  bool _catalogLoading = false;
+  bool _catalogLoaded = false;
+  String? _catalogError;
+  List<_HomeRowSpec> _catalogRows = [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.mode != HomeViewMode.home && !_catalogInitialized) {
-      _catalogInitialized = true;
+    if (widget.mode != HomeViewMode.home && !_catalogLoaded && !_catalogLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadCatalogGrid(append: false);
+        if (mounted) _loadCategoryCarousels();
       });
     }
   }
@@ -73,114 +62,269 @@ class _HomeScreenState extends State<HomeScreen> {
     _heroDebounce?.cancel();
     _heroPlayFocusNode.dispose();
     _firstRowCardFocusNode.dispose();
-    _gridScroll.dispose();
     super.dispose();
   }
 
-  void _onGridScroll() {
-    if (widget.mode == HomeViewMode.home || _gridLoading || !_gridHasNext) {
+  Future<void> _hydrateHeroItemIfNeeded(MediaItem item) async {
+    if (item.id <= 0) return;
+    final key = item.uniqueKey;
+    if (_hydratedCache.containsKey(key)) {
+      final cached = _hydratedCache[key]!;
+      if (mounted &&
+          _focusedHeroItem?.uniqueKey == key &&
+          _focusedHeroItem?.clearlogo != cached.clearlogo) {
+        setState(() => _focusedHeroItem = cached);
+      }
       return;
     }
-    if (_gridScroll.position.pixels >=
-        _gridScroll.position.maxScrollExtent - 420) {
-      _loadCatalogGrid(append: true);
+    if (item.clearlogo.isNotEmpty && item.duration > 0) return;
+    if (!_hydratingKeys.add(key)) return;
+
+    final appState = AppStateScope.of(context);
+    if (!appState.settings.hasTmdbKey) {
+      _hydratingKeys.remove(key);
+      return;
+    }
+
+    try {
+      final det = await appState.tmdb.getDetailCached(
+        appState.settings,
+        item.mediaType,
+        item.id,
+      );
+      final updated = item.copyWith(
+        imdbId: item.imdbId.isNotEmpty
+            ? item.imdbId
+            : (det['imdb_id'] ?? '').toString(),
+        clearlogo: ((det['clearlogo'] ?? '').toString().isNotEmpty)
+            ? det['clearlogo'].toString()
+            : item.clearlogo,
+        landscape: ((det['landscape'] ?? '').toString().isNotEmpty)
+            ? det['landscape'].toString()
+            : item.landscape,
+        fanart: ((det['fanart'] ?? '').toString().isNotEmpty)
+            ? det['fanart'].toString()
+            : item.fanart,
+        duration: item.duration > 0
+            ? item.duration
+            : ((det['duration'] as int?) ?? 0),
+        genres: item.genres.isNotEmpty
+            ? item.genres
+            : List<String>.from((det['genres'] ?? const []) as List),
+        overview: item.overview.isNotEmpty
+            ? item.overview
+            : (det['overview'] ?? '').toString(),
+        rating: item.rating > 0
+            ? item.rating
+            : ((det['rating'] as num?)?.toDouble() ?? 0.0),
+        altTitles: item.altTitles.isNotEmpty
+            ? item.altTitles
+            : List<String>.from((det['alt_titles'] ?? const []) as List),
+        vodInfo: item.vodInfo ?? VodInfo.tryParse(det['vod_info']),
+      );
+      _hydratedCache[key] = updated;
+      if (mounted &&
+          (_focusedHeroItem?.uniqueKey == key ||
+              (_focusedHeroItem == null &&
+                  _defaultHeroItem(appState)?.uniqueKey == key))) {
+        setState(() => _focusedHeroItem = updated);
+      }
+    } catch (_) {
+    } finally {
+      _hydratingKeys.remove(key);
     }
   }
 
   void _onCardFocused(MediaItem item) {
     _heroDebounce?.cancel();
-    _heroDebounce = Timer(const Duration(milliseconds: 90), () {
+    _heroDebounce = Timer(const Duration(milliseconds: 85), () {
       if (!mounted) return;
-      if (_focusedHeroItem?.uniqueKey != item.uniqueKey ||
-          _focusedHeroItem?.title != item.title) {
-        setState(() => _focusedHeroItem = item);
+      final effective = _hydratedCache[item.uniqueKey] ?? item;
+      if (_focusedHeroItem?.uniqueKey != effective.uniqueKey ||
+          _focusedHeroItem?.clearlogo != effective.clearlogo) {
+        setState(() => _focusedHeroItem = effective);
+      }
+      if (effective.clearlogo.isEmpty || effective.duration == 0) {
+        unawaited(_hydrateHeroItemIfNeeded(effective));
       }
     });
   }
 
-  Future<void> _selectCatalogFeed(String feed, {int? genreId}) async {
-    AppHaptics.selection();
-    setState(() {
-      _catalogFeed = feed;
-      if (genreId != null) _selectedGenreId = genreId;
-      _gridItems = [];
-      _gridPage = 1;
-      _gridTmdbPage = 1;
-      _gridHasNext = false;
-      _gridError = null;
-    });
-    await _loadCatalogGrid(append: false);
-  }
-
-  Future<void> _loadCatalogGrid({required bool append}) async {
+  Future<void> _loadCategoryCarousels() async {
     final appState = AppStateScope.of(context);
-    if (_gridLoading) return;
     if (!appState.settings.hasTmdbKey) {
       setState(() {
-        _gridError = 'Zadejte TMDB API klíč v Nastavení účtu.';
-        _gridLoading = false;
+        _catalogError = 'Zadejte TMDB API klíč v Nastavení účtu.';
+        _catalogLoading = false;
+        _catalogLoaded = true;
       });
       return;
     }
 
     setState(() {
-      _gridLoading = true;
-      if (!append) _gridError = null;
+      _catalogLoading = true;
+      _catalogError = null;
     });
 
-    final mediaType = widget.mode == HomeViewMode.tv ? 'tv' : 'movie';
+    final isTv = widget.mode == HomeViewMode.tv;
+    final mediaType = isTv ? 'tv' : 'movie';
+    final prefix = isTv ? 'tv_cat' : 'mov_cat';
 
     try {
-      if (_catalogFeed == 'genre') {
-        if (appState.movieGenres.isEmpty || appState.tvGenres.isEmpty) {
-          final res = await Future.wait([
-            appState.tmdb.getGenres(appState.settings, mediaType: 'movie'),
-            appState.tmdb.getGenres(appState.settings, mediaType: 'tv'),
-          ]);
-          if (!mounted) return;
-          appState.movieGenres = res[0];
-          appState.tvGenres = res[1];
-        }
-        final genres =
-            mediaType == 'tv' ? appState.tvGenres : appState.movieGenres;
-        if (_selectedGenreId == null && genres.isNotEmpty) {
-          _selectedGenreId = genres.first.id;
-        }
-      }
+      final baseResults = await Future.wait([
+        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'popular'),
+        appState.tmdb.fetchFeed(
+          appState.settings,
+          mediaType: mediaType,
+          feed: isTv ? 'on_the_air' : 'new_releases',
+        ),
+        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'top_rated'),
+        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'cz_sk'),
+        appState.tmdb.fetchFeed(appState.settings, mediaType: mediaType, feed: 'kids'),
+      ]);
 
-      final res = await appState.tmdb.fetchFeed(
-        appState.settings,
-        mediaType: mediaType,
-        feed: _catalogFeed,
-        page: _gridPage,
-        tmdbPage: _gridTmdbPage,
-        genreId: (_selectedGenreId ?? '').toString(),
-      );
-
-      var newItems = res.items;
-      if (_catalogFeed != 'new_dubbed' && appState.settings.hasWebshareCreds) {
-        newItems = await appState.webshare
-            .enrichLanguagesParallel(appState.settings, newItems);
-      }
+      final rows = <_HomeRowSpec>[
+        if (baseResults[0].items.isNotEmpty)
+          _HomeRowSpec(
+            title: 'Populární',
+            scopeKey: '${prefix}_pop',
+            items: baseResults[0].items.take(20).toList(),
+          ),
+        if (baseResults[1].items.isNotEmpty)
+          _HomeRowSpec(
+            title: 'Novinky',
+            scopeKey: '${prefix}_new',
+            items: baseResults[1].items.take(20).toList(),
+          ),
+        if (baseResults[2].items.isNotEmpty)
+          _HomeRowSpec(
+            title: 'Nejlépe hodnocené',
+            scopeKey: '${prefix}_top',
+            items: baseResults[2].items.take(20).toList(),
+          ),
+        if (baseResults[3].items.isNotEmpty)
+          _HomeRowSpec(
+            title: 'CZ / SK tvorba',
+            scopeKey: '${prefix}_czsk',
+            items: baseResults[3].items.take(20).toList(),
+          ),
+        if (baseResults[4].items.isNotEmpty)
+          _HomeRowSpec(
+            title: 'Pro děti a rodinu',
+            scopeKey: '${prefix}_kids',
+            items: baseResults[4].items.take(20).toList(),
+          ),
+      ];
 
       if (!mounted) return;
       setState(() {
-        _gridItems = append ? [..._gridItems, ...newItems] : newItems;
-        _gridPage++;
-        _gridTmdbPage = res.nextTmdbPage ?? (_gridTmdbPage + 1);
-        _gridHasNext = res.hasNext;
-        _gridLoading = false;
+        _catalogRows = rows;
+        _catalogLoading = false;
+        _catalogLoaded = true;
+        if (rows.isNotEmpty && rows.first.items.isNotEmpty) {
+          _focusedHeroItem = rows.first.items.first;
+          unawaited(_hydrateHeroItemIfNeeded(_focusedHeroItem!));
+        }
       });
+
+      // Na pozadí dotáhnout dabované novinky a řádky pro jednotlivé žánry
+      unawaited(_loadExtraCatalogRows(mediaType, prefix));
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _gridError = e.toString().replaceFirst('Exception: ', '');
-        _gridLoading = false;
+        _catalogError = e.toString().replaceFirst('Exception: ', '');
+        _catalogLoading = false;
+        _catalogLoaded = true;
       });
     }
   }
 
+  Future<void> _loadExtraCatalogRows(String mediaType, String prefix) async {
+    final appState = AppStateScope.of(context);
+    final extraRows = <_HomeRowSpec>[];
+
+    if (appState.settings.hasWebshareCreds) {
+      try {
+        final dub = await appState.tmdb.collectDubbedReleases(
+          appState.settings,
+          mediaType,
+        );
+        if (dub.items.isNotEmpty) {
+          extraRows.add(
+            _HomeRowSpec(
+              title: 'Dabované novinky',
+              scopeKey: '${prefix}_dub',
+              items: dub.items,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+
+    try {
+      var genres = mediaType == 'tv' ? appState.tvGenres : appState.movieGenres;
+      if (genres.isEmpty) {
+        genres = await appState.tmdb.getGenres(
+          appState.settings,
+          mediaType: mediaType,
+        );
+        if (mediaType == 'tv') {
+          appState.tvGenres = genres;
+        } else {
+          appState.movieGenres = genres;
+        }
+      }
+
+      final topGenres = genres.take(6).toList();
+      final genreFeeds = await Future.wait(
+        topGenres.map((g) => appState.tmdb
+            .fetchFeed(
+              appState.settings,
+              mediaType: mediaType,
+              feed: 'genre',
+              genreId: g.id.toString(),
+            )
+            .catchError((_) => const FeedPageResult(items: [], page: 1))),
+      );
+
+      for (int i = 0; i < topGenres.length; i++) {
+        final items = genreFeeds[i].items;
+        if (items.isNotEmpty) {
+          extraRows.add(
+            _HomeRowSpec(
+              title: topGenres[i].name,
+              scopeKey: '${prefix}_g_${topGenres[i].id}',
+              items: items.take(20).toList(),
+            ),
+          );
+        }
+      }
+    } catch (_) {}
+
+    if (!mounted || extraRows.isEmpty) return;
+
+    // Vložit dabované hned za Novinky a žánrové řádky pod ně
+    final updated = List<_HomeRowSpec>.from(_catalogRows);
+    final dubbed = extraRows.where((r) => r.scopeKey.endsWith('_dub')).toList();
+    final genresRows =
+        extraRows.where((r) => !r.scopeKey.endsWith('_dub')).toList();
+
+    if (dubbed.isNotEmpty) {
+      final insertIdx = updated.length >= 2 ? 2 : updated.length;
+      updated.insertAll(insertIdx, dubbed);
+    }
+    updated.addAll(genresRows);
+
+    setState(() => _catalogRows = updated);
+  }
+
   MediaItem? _defaultHeroItem(AppState appState) {
+    if (widget.mode != HomeViewMode.home) {
+      if (_catalogRows.isNotEmpty && _catalogRows.first.items.isNotEmpty) {
+        return _catalogRows.first.items.first;
+      }
+      return null;
+    }
     if (appState.heroItem != null) return appState.heroItem;
     if (appState.trending.isNotEmpty) return appState.trending.first;
     if (appState.popularMovies.isNotEmpty) return appState.popularMovies.first;
@@ -212,60 +356,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final appState = AppStateScope.of(context);
-    if (widget.mode != HomeViewMode.home) {
-      return _buildCatalogView(appState);
-    }
-    return _buildHomeTvView(appState);
-  }
-
-  Widget _buildHomeTvView(AppState appState) {
-    final screenH = MediaQuery.sizeOf(context).height;
-    final heroHeight = (screenH * 0.48).clamp(248.0, 390.0);
-
-    if (appState.loadingHome && appState.trending.isEmpty) {
-      return _buildHomeShimmer(heroHeight);
-    }
-
-    if (!appState.settings.hasTmdbKey) {
-      return _buildNoTmdbKeyState(appState);
-    }
-
-    if (appState.homeError != null && appState.trending.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                appState.homeError!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: NetflixTheme.textSecondary,
-                  fontSize: 15,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-              const SizedBox(height: 18),
-              TvActionButton(
-                autofocus: true,
-                primary: true,
-                icon: CupertinoIcons.refresh,
-                label: 'Zkusit znovu',
-                onMoveLeft: widget.onOpenSidebar,
-                onPressed: () => appState.loadHome(forceRefresh: true),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final heroDisplay = _focusedHeroItem ?? _defaultHeroItem(appState);
-    final rows = <_HomeRowSpec>[
+  List<_HomeRowSpec> _buildHomeRows(AppState appState) {
+    return <_HomeRowSpec>[
       if (appState.history.isNotEmpty)
         _HomeRowSpec(
           title: 'Rozkoukané',
@@ -319,6 +411,80 @@ class _HomeScreenState extends State<HomeScreen> {
           portrait: false,
         ),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = AppStateScope.of(context);
+    final screenH = MediaQuery.sizeOf(context).height;
+    final heroHeight = (screenH * 0.46).clamp(228.0, 345.0);
+
+    final isHome = widget.mode == HomeViewMode.home;
+    final isLoading = isHome
+        ? (appState.loadingHome && appState.trending.isEmpty)
+        : (_catalogLoading && _catalogRows.isEmpty);
+    final errorMsg = isHome
+        ? (appState.homeError != null && appState.trending.isEmpty
+            ? appState.homeError
+            : null)
+        : (_catalogError != null && _catalogRows.isEmpty
+            ? _catalogError
+            : null);
+
+    if (isLoading) {
+      return _buildHomeShimmer(heroHeight);
+    }
+
+    if (!appState.settings.hasTmdbKey) {
+      return _buildNoTmdbKeyState(appState);
+    }
+
+    if (errorMsg != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                errorMsg,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: NetflixTheme.textSecondary,
+                  fontSize: 14,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TvActionButton(
+                autofocus: true,
+                primary: true,
+                icon: CupertinoIcons.refresh,
+                label: 'Zkusit znovu',
+                onMoveLeft: widget.onOpenSidebar,
+                onPressed: () {
+                  if (isHome) {
+                    appState.loadHome(forceRefresh: true);
+                  } else {
+                    _loadCategoryCarousels();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final rows = isHome ? _buildHomeRows(appState) : _catalogRows;
+    final baseHero = _focusedHeroItem ?? _defaultHeroItem(appState);
+    final heroDisplay = baseHero != null
+        ? (_hydratedCache[baseHero.uniqueKey] ?? baseHero)
+        : null;
+
+    if (heroDisplay != null && heroDisplay.clearlogo.isEmpty) {
+      unawaited(_hydrateHeroItemIfNeeded(heroDisplay));
+    }
 
     return ColoredBox(
       color: NetflixTheme.bgBlack,
@@ -341,7 +507,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.only(top: 6, bottom: 26),
+              padding: const EdgeInsets.only(top: 4, bottom: 24),
               physics: const BouncingScrollPhysics(),
               itemCount: rows.length,
               itemBuilder: (context, rIdx) {
@@ -369,11 +535,11 @@ class _HomeScreenState extends State<HomeScreen> {
         : TvScale.landscapeCardWidth(context);
     final cardHeight =
         spec.portrait ? (cardWidth * 1.5) : (cardWidth * 9.0 / 16.0);
-    final listHeight = cardHeight + (spec.rankedTop10 ? 20.0 : 12.0);
+    final listHeight = cardHeight + (spec.rankedTop10 ? 18.0 : 12.0);
 
     return RepaintBoundary(
       child: Padding(
-        padding: EdgeInsets.only(top: isFirstRow ? 4.0 : 14.0),
+        padding: EdgeInsets.only(top: isFirstRow ? 2.0 : 11.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -384,15 +550,15 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Text(
                 spec.title,
                 style: const TextStyle(
-                  fontSize: 17.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
+                  letterSpacing: -0.25,
                   color: Colors.white,
                   decoration: TextDecoration.none,
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             SizedBox(
               height: listHeight,
               child: ListView.separated(
@@ -401,10 +567,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 clipBehavior: Clip.none,
                 padding: const EdgeInsets.symmetric(
                   horizontal: NetflixTheme.tvOverscanH,
-                  vertical: 6,
+                  vertical: 5,
                 ),
                 itemCount: spec.items.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, idx) {
                   final it = spec.items[idx];
                   final heroTag = '${spec.scopeKey}_${idx}_${it.uniqueKey}';
@@ -419,7 +585,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     rankNumber:
                         (spec.rankedTop10 && idx < 10) ? idx + 1 : null,
                     heroTag: heroTag,
-                    scrollAlignment: 0.30,
+                    scrollAlignment: 0.28,
                     onMoveLeft: idx == 0 ? widget.onOpenSidebar : null,
                     onMoveUp: (isFirstRow && hasHeroAbove)
                         ? () {
@@ -463,16 +629,16 @@ class _HomeScreenState extends State<HomeScreen> {
             height: heroHeight,
             margin: const EdgeInsets.fromLTRB(
               NetflixTheme.tvOverscanH,
-              20,
+              16,
               NetflixTheme.tvOverscanH,
-              12,
+              10,
             ),
             child: const ShimmerSkeleton(
               aspectRatio: 16 / 9,
-              borderRadius: 16,
+              borderRadius: 14,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -481,9 +647,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: List.generate(
-                  6,
+                  7,
                   (i) => Padding(
-                    padding: EdgeInsets.only(right: i == 5 ? 0 : 12),
+                    padding: EdgeInsets.only(right: i == 6 ? 0 : 10),
                     child: SizedBox(
                       width: cardWidth,
                       child: const ShimmerSkeleton(aspectRatio: 2 / 3),
@@ -505,10 +671,10 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: NetflixTheme.bgSurface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(color: NetflixTheme.borderSubtle),
             ),
             child: Column(
@@ -517,32 +683,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Text(
                   'Vítejte v KinoPlus TV',
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                     decoration: TextDecoration.none,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 const Text(
-                  'Aplikace běží 100% lokálně v Google TV / Android TV bez serveru. Pro načtení katalogu zadejte TMDB API klíč v Nastavení účtu.',
+                  'Pro načtení katalogu zadejte svůj TMDB API klíč v Nastavení účtu.',
                   style: TextStyle(
                     color: NetflixTheme.textSecondary,
-                    fontSize: 14.5,
-                    height: 1.45,
+                    fontSize: 13.5,
                     decoration: TextDecoration.none,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TvActionButton(
                   autofocus: true,
                   primary: true,
-                  icon: CupertinoIcons.gear_solid,
+                  icon: CupertinoIcons.gear,
                   label: 'Otevřít Nastavení',
                   onMoveLeft: widget.onOpenSidebar,
                   onPressed: () {
                     Navigator.of(context).push(
-                      CupertinoPageRoute<void>(
+                      MaterialPageRoute<void>(
                         builder: (_) => const SettingsScreen(),
                       ),
                     );
@@ -552,7 +717,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (appState.csfdTips.isNotEmpty) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Expanded(
               child: _buildCarouselRow(
                 _HomeRowSpec(
@@ -566,187 +731,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  // --- Pohledy pro sekce Filmy a Seriály (6 sloupců + D-Pad filtry) ---
-  Widget _buildCatalogView(AppState appState) {
-    final isTv = widget.mode == HomeViewMode.tv;
-    final title = isTv ? 'Seriály' : 'Filmy';
-    final genres = isTv ? appState.tvGenres : appState.movieGenres;
-    final cols = TvScale.gridColumns(landscapeCards: false);
-
-    final feedPills = <(String, String)>[
-      ('popular', 'Populární'),
-      (isTv ? 'on_the_air' : 'new_releases', 'Novinky'),
-      ('new_dubbed', 'Dabované'),
-      ('top_rated', 'Nejlépe hodnocené'),
-      ('cz_sk', 'CZ / SK'),
-      ('kids', 'Pro děti'),
-      ('genre', 'Žánry'),
-    ];
-
-    return ColoredBox(
-      color: NetflixTheme.bgBlack,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              NetflixTheme.tvOverscanH,
-              NetflixTheme.tvOverscanV,
-              NetflixTheme.tvOverscanH,
-              10,
-            ),
-            child: Row(
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
-                    color: Colors.white,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-                const SizedBox(width: 22),
-                Expanded(
-                  child: SizedBox(
-                    height: 38,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      clipBehavior: Clip.none,
-                      itemCount: feedPills.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (_, idx) {
-                        final p = feedPills[idx];
-                        return TvPillButton(
-                          label: p.$2,
-                          active: _catalogFeed == p.$1,
-                          onMoveLeft: idx == 0 ? widget.onOpenSidebar : null,
-                          onTap: () => _selectCatalogFeed(p.$1),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_catalogFeed == 'genre' && genres.isNotEmpty)
-            SizedBox(
-              height: 38,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                clipBehavior: Clip.none,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: NetflixTheme.tvOverscanH,
-                ),
-                itemCount: genres.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, idx) {
-                  final g = genres[idx];
-                  return TvPillButton(
-                    label: g.name,
-                    active: g.id == _selectedGenreId,
-                    onMoveLeft: idx == 0 ? widget.onOpenSidebar : null,
-                    onTap: () => _selectCatalogFeed('genre', genreId: g.id),
-                  );
-                },
-              ),
-            ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: _gridLoading && _gridItems.isEmpty
-                ? GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(
-                      NetflixTheme.tvOverscanH,
-                      10,
-                      NetflixTheme.tvOverscanH,
-                      28,
-                    ),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      childAspectRatio: 2.0 / 3.0,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 18,
-                    ),
-                    itemCount: 18,
-                    itemBuilder: (_, __) => const ShimmerSkeleton(),
-                  )
-                : _gridError != null && _gridItems.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _gridError!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: NetflixTheme.textSecondary,
-                                fontSize: 15,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            TvActionButton(
-                              primary: true,
-                              icon: CupertinoIcons.refresh,
-                              label: 'Zkusit znovu',
-                              onMoveLeft: widget.onOpenSidebar,
-                              onPressed: () => _loadCatalogGrid(append: false),
-                            ),
-                          ],
-                        ),
-                      )
-                    : GridView.builder(
-                        controller: _gridScroll,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(
-                          NetflixTheme.tvOverscanH,
-                          10,
-                          NetflixTheme.tvOverscanH,
-                          32,
-                        ),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          childAspectRatio: 2.0 / 3.0,
-                          crossAxisSpacing: 14,
-                          mainAxisSpacing: 18,
-                        ),
-                        itemCount: _gridItems.length + (_gridLoading ? 6 : 0),
-                        itemBuilder: (context, idx) {
-                          if (idx >= _gridItems.length) {
-                            return const ShimmerSkeleton();
-                          }
-                          final it = _gridItems[idx];
-                          final heroTag =
-                              'cat_${widget.mode.name}_${_catalogFeed}_${idx}_${it.uniqueKey}';
-                          return MediaCard(
-                            item: it,
-                            portrait: true,
-                            heroTag: heroTag,
-                            autofocus: idx == 0,
-                            onMoveLeft:
-                                (idx % cols == 0) ? widget.onOpenSidebar : null,
-                            onFocused: () {
-                              if (_gridHasNext &&
-                                  !_gridLoading &&
-                                  idx >= _gridItems.length - cols * 2) {
-                                _loadCatalogGrid(append: true);
-                              }
-                            },
-                            onTap: () => _openDetail(it, heroTag: heroTag),
-                          );
-                        },
-                      ),
-          ),
         ],
       ),
     );

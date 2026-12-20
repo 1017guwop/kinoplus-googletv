@@ -101,7 +101,7 @@ class _KinoPlusRootWithSplashState extends State<_KinoPlusRootWithSplash>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 1100),
     )
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
@@ -136,8 +136,8 @@ class _KinoPlusRootWithSplashState extends State<_KinoPlusRootWithSplash>
                     ((t - 0.70) / 0.30).clamp(0.0, 1.0).toDouble(),
                   );
 
-                  final blur = (1.0 - enterT) * 10.0;
-                  final scale = 0.88 + (1.04 - 0.88) * enterT;
+                  final blur = (1.0 - enterT) * 9.0;
+                  final scale = 0.88 + (1.03 - 0.88) * enterT;
                   final layerOpacity = (1.0 - exitT).clamp(0.0, 1.0).toDouble();
                   final logoOpacity = enterT.clamp(0.0, 1.0).toDouble();
 
@@ -159,22 +159,16 @@ class _KinoPlusRootWithSplashState extends State<_KinoPlusRootWithSplash>
                                 alignment: Alignment.center,
                                 children: [
                                   Container(
-                                    width: 176,
-                                    height: 176,
+                                    width: 148,
+                                    height: 148,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0xFFE50914)
-                                              .withValues(alpha: 0.28),
-                                          blurRadius: 72,
-                                          spreadRadius: 14,
-                                        ),
-                                        BoxShadow(
-                                          color: const Color(0xFFFF7A00)
-                                              .withValues(alpha: 0.16),
-                                          blurRadius: 56,
-                                          spreadRadius: 4,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.14),
+                                          blurRadius: 64,
+                                          spreadRadius: 8,
                                         ),
                                       ],
                                     ),
@@ -182,12 +176,12 @@ class _KinoPlusRootWithSplashState extends State<_KinoPlusRootWithSplash>
                                   ClipPath(
                                     clipper: ShapeBorderClipper(
                                       shape: ContinuousRectangleBorder(
-                                        borderRadius: BorderRadius.circular(68),
+                                        borderRadius: BorderRadius.circular(58),
                                       ),
                                     ),
                                     child: SizedBox(
-                                      width: 136,
-                                      height: 136,
+                                      width: 112,
+                                      height: 112,
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
@@ -214,7 +208,7 @@ class _KinoPlusRootWithSplashState extends State<_KinoPlusRootWithSplash>
                                                 colors: [
                                                   Colors.transparent,
                                                   Colors.black
-                                                      .withValues(alpha: 0.52),
+                                                      .withValues(alpha: 0.45),
                                                 ],
                                                 stops: const [0.60, 1.0],
                                               ),

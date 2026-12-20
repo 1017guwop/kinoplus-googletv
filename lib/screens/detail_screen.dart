@@ -134,20 +134,20 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Widget _glassBadge(String label, {Color? bg, Color? fg}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
       decoration: BoxDecoration(
         color: bg ?? Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.18),
-          width: 0.7,
+          color: Colors.white.withValues(alpha: 0.14),
+          width: 0.6,
         ),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: fg ?? Colors.white,
-          fontSize: 11.5,
+          fontSize: 10.5,
           fontWeight: FontWeight.w800,
           decoration: TextDecoration.none,
         ),
@@ -170,7 +170,7 @@ class _DetailScreenState extends State<DetailScreen> {
             fit: BoxFit.cover,
             alignment: Alignment.centerRight,
             memCacheWidth: 1280,
-            fadeInDuration: const Duration(milliseconds: 220),
+            fadeInDuration: const Duration(milliseconds: 200),
             errorWidget: (_, __, ___) =>
                 Image.asset('assets/fanart.jpg', fit: BoxFit.cover),
           )
@@ -195,16 +195,13 @@ class _DetailScreenState extends State<DetailScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Širokoúhlý backdrop vpravo nahoře
             Positioned(
               left: screenW * 0.18,
               right: 0,
               top: 0,
-              height: MediaQuery.sizeOf(context).height * 0.72,
+              height: MediaQuery.sizeOf(context).height * 0.70,
               child: backdropImg,
             ),
-
-            // Dvoucestný gradientní přechod do #0A0A0C
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
@@ -247,7 +244,7 @@ class _DetailScreenState extends State<DetailScreen> {
             ),
 
             if (_loading && item == null)
-              const Center(child: CupertinoActivityIndicator(radius: 16))
+              const Center(child: CupertinoActivityIndicator(radius: 15))
             else if (_error != null && item == null)
               Center(
                 child: Column(
@@ -255,7 +252,10 @@ class _DetailScreenState extends State<DetailScreen> {
                   children: [
                     Text(
                       _error!,
-                      style: const TextStyle(color: NetflixTheme.textSecondary),
+                      style: const TextStyle(
+                        color: NetflixTheme.textSecondary,
+                        fontSize: 13.5,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     TvPillButton(
@@ -271,9 +271,8 @@ class _DetailScreenState extends State<DetailScreen> {
             else if (item != null)
               ListView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(40, 24, 40, 36),
+                padding: const EdgeInsets.fromLTRB(32, 18, 32, 30),
                 children: [
-                  // Horní navigační pilulka Zpět
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TvPillButton(
@@ -283,27 +282,26 @@ class _DetailScreenState extends State<DetailScreen> {
                       onTap: () => Navigator.of(context).pop(),
                     ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 18),
 
-                  // Levá oblast metadat a akcí
                   SizedBox(
-                    width: (screenW * 0.56).clamp(400.0, 680.0),
+                    width: (screenW * 0.54).clamp(380.0, 620.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (item.clearlogo.isNotEmpty)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 10),
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(
-                                maxWidth: 320,
-                                maxHeight: 70,
+                                maxWidth: 260,
+                                maxHeight: 58,
                               ),
                               child: CachedNetworkImage(
                                 imageUrl: item.clearlogo,
                                 fit: BoxFit.contain,
                                 alignment: Alignment.centerLeft,
-                                memCacheWidth: 560,
+                                memCacheWidth: 520,
                                 errorWidget: (_, __, ___) =>
                                     _DetailTitle(item.title),
                               ),
@@ -311,14 +309,13 @@ class _DetailScreenState extends State<DetailScreen> {
                           )
                         else
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 8),
                             child: _DetailTitle(item.title),
                           ),
 
-                        // Skleněné odznáčky a metadata (Disney+ styl)
                         Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                          spacing: 6,
+                          runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             if (item.rating > 0)
@@ -327,16 +324,17 @@ class _DetailScreenState extends State<DetailScreen> {
                                 bg: const Color(0x3322C55E),
                                 fg: const Color(0xFF4ADE80),
                               ),
-                            if (item.year.isNotEmpty)
-                              _glassBadge(item.year),
+                            if (item.year.isNotEmpty) _glassBadge(item.year),
                             if (item.duration > 0)
-                              _glassBadge('${(item.duration / 60).round()} min'),
+                              _glassBadge(
+                                '${(item.duration / 60).round()} min',
+                              ),
                             if (vod != null && vod.vodLabel.isNotEmpty)
                               _glassBadge(
                                 vod.vodLabel,
                                 bg: vod.isOnVod
                                     ? NetflixTheme.badgeBackground('VOD')
-                                    : const Color(0x33FFD60A),
+                                    : const Color(0x2EFFD60A),
                                 fg: vod.isOnVod
                                     ? NetflixTheme.badgeTextColor('VOD')
                                     : const Color(0xFFFFD60A),
@@ -349,12 +347,12 @@ class _DetailScreenState extends State<DetailScreen> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
                         if (item.overview.isNotEmpty)
                           ConstrainedBox(
                             constraints: BoxConstraints(
-                              maxWidth: (screenW * 0.54).clamp(380.0, 660.0),
+                              maxWidth: (screenW * 0.50).clamp(360.0, 600.0),
                             ),
                             child: Text(
                               item.overview,
@@ -362,32 +360,32 @@ class _DetailScreenState extends State<DetailScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: NetflixTheme.textSecondary,
-                                fontSize: 14.5,
-                                height: 1.45,
+                                fontSize: 13,
+                                height: 1.42,
                                 decoration: TextDecoration.none,
                               ),
                             ),
                           ),
                         if (item.genres.isNotEmpty) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 7),
                           Text(
                             item.genres.take(4).join(' • '),
                             style: const TextStyle(
                               color: NetflixTheme.textMuted,
-                              fontSize: 13,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               decoration: TextDecoration.none,
                             ),
                           ),
                         ],
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 16),
 
-                        // Akční tlačítka: Přehrát (autofocus: true), Můj seznam, Trailer, Zdroje
+                        // Jednotné pořadí: Přehrát, Můj seznam, Trailer, Zdroje
                         FocusTraversalGroup(
                           policy: OrderedTraversalPolicy(),
                           child: Wrap(
-                            spacing: 12,
-                            runSpacing: 10,
+                            spacing: 9,
+                            runSpacing: 8,
                             children: [
                               TvActionButton(
                                 autofocus: true,
@@ -440,28 +438,27 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ),
 
-                  // Série a horizontální karty epizod pro TV seriály
                   if (item.mediaType == 'tv' &&
                       (_detail?.seasons.isNotEmpty ?? false)) ...[
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 22),
                     const Text(
                       'Série a epizody',
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                         decoration: TextDecoration.none,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 40,
+                      height: 36,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
                         clipBehavior: Clip.none,
                         itemCount: _detail!.seasons.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
                         itemBuilder: (_, idx) {
                           final s = _detail!.seasons[idx];
                           return TvPillButton(
@@ -472,17 +469,17 @@ class _DetailScreenState extends State<DetailScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     SizedBox(
-                      height: 198,
+                      height: 170,
                       child: _loadingEpisodes
                           ? Row(
                               children: List.generate(
                                 4,
                                 (i) => const Padding(
-                                  padding: EdgeInsets.only(right: 14),
+                                  padding: EdgeInsets.only(right: 12),
                                   child: SizedBox(
-                                    width: 230,
+                                    width: 204,
                                     child: ShimmerSkeleton(
                                       aspectRatio: 16 / 9,
                                     ),
@@ -494,10 +491,10 @@ class _DetailScreenState extends State<DetailScreen> {
                               scrollDirection: Axis.horizontal,
                               physics: const BouncingScrollPhysics(),
                               clipBehavior: Clip.none,
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              padding: const EdgeInsets.symmetric(vertical: 5),
                               itemCount: _episodes.length,
                               separatorBuilder: (_, __) =>
-                                  const SizedBox(width: 14),
+                                  const SizedBox(width: 12),
                               itemBuilder: (_, idx) {
                                 final ep = _episodes[idx];
                                 final watched = appState.isEpisodeWatched(
@@ -515,31 +512,30 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ],
 
-                  // Obsazení a tvůrci
                   if (_detail != null &&
                       (_detail!.cast.isNotEmpty ||
                           _detail!.crew.isNotEmpty)) ...[
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 20),
                     const Text(
                       'Obsazení a tvůrci',
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                         decoration: TextDecoration.none,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: 186,
+                      height: 160,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
                         clipBehavior: Clip.none,
-                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
                         itemCount:
                             _detail!.crew.length + _detail!.cast.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
                         itemBuilder: (context, idx) {
                           final all = [..._detail!.crew, ..._detail!.cast];
                           return _TvCastCard(person: all[idx]);
@@ -548,28 +544,27 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ],
 
-                  // Podobné tituly (horizontální TV řádek pro bezchybný D-Pad)
                   if (_detail != null && _detail!.similar.isNotEmpty) ...[
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 20),
                     const Text(
                       'Podobné tituly',
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                         decoration: TextDecoration.none,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     SizedBox(
-                      height: portraitW * 1.5 + 16,
+                      height: portraitW * 1.5 + 14,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
                         clipBehavior: Clip.none,
-                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
                         itemCount: _detail!.similar.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
                         itemBuilder: (context, idx) {
                           final sim = _detail!.similar[idx];
                           final simTag =
@@ -616,10 +611,10 @@ class _DetailTitle extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
-        fontSize: 34,
+        fontSize: 28,
         height: 1.08,
         fontWeight: FontWeight.w900,
-        letterSpacing: -0.7,
+        letterSpacing: -0.6,
         color: Colors.white,
         decoration: TextDecoration.none,
       ),
@@ -641,23 +636,23 @@ class _TvEpisodeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 226,
+      width: 204,
       child: TvFocusable(
-        borderRadius: 12,
-        focusScale: 1.06,
-        borderWidth: 2.5,
+        borderRadius: 11,
+        focusScale: 1.05,
+        borderWidth: 2.0,
         onPressed: onTap,
         child: Container(
           decoration: BoxDecoration(
             color: NetflixTheme.bgSurface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9.5),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                height: 120,
+                height: 102,
                 width: double.infinity,
                 child: Stack(
                   fit: StackFit.expand,
@@ -666,7 +661,7 @@ class _TvEpisodeCard extends StatelessWidget {
                       CachedNetworkImage(
                         imageUrl: episode.still,
                         fit: BoxFit.cover,
-                        memCacheWidth: 420,
+                        memCacheWidth: 400,
                         errorWidget: (_, __, ___) =>
                             Image.asset('assets/fanart.jpg', fit: BoxFit.cover),
                       )
@@ -687,8 +682,8 @@ class _TvEpisodeCard extends StatelessWidget {
                     ),
                     Center(
                       child: Container(
-                        width: 36,
-                        height: 36,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.65),
                           shape: BoxShape.circle,
@@ -697,29 +692,37 @@ class _TvEpisodeCard extends StatelessWidget {
                         child: const Icon(
                           CupertinoIcons.play_fill,
                           color: Colors.white,
-                          size: 16,
+                          size: 13,
                         ),
                       ),
                     ),
                     if (watched)
-                      const Positioned(
-                        top: 7,
-                        right: 7,
-                        child: Icon(
-                          CupertinoIcons.checkmark_alt_circle_fill,
-                          color: NetflixTheme.iosGreen,
-                          size: 18,
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          width: 17,
+                          height: 17,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            CupertinoIcons.checkmark_alt,
+                            color: NetflixTheme.bgBlack,
+                            size: 11,
+                          ),
                         ),
                       ),
                     if (episode.runtimeMin > 0)
                       Positioned(
-                        right: 8,
-                        bottom: 6,
+                        right: 7,
+                        bottom: 5,
                         child: Text(
                           '${episode.runtimeMin} min',
                           style: const TextStyle(
                             color: Colors.white70,
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                             decoration: TextDecoration.none,
                           ),
@@ -730,7 +733,7 @@ class _TvEpisodeCard extends StatelessWidget {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -740,20 +743,20 @@ class _TvEpisodeCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 13,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           decoration: TextDecoration.none,
                         ),
                       ),
                       if (episode.overview.isNotEmpty) ...[
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           episode.overview,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: NetflixTheme.textMuted,
-                            fontSize: 11,
+                            fontSize: 10,
                             height: 1.25,
                             decoration: TextDecoration.none,
                           ),
@@ -778,11 +781,11 @@ class _TvCastCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 110,
+      width: 96,
       child: TvFocusable(
-        borderRadius: 12,
-        focusScale: 1.06,
-        borderWidth: 2.2,
+        borderRadius: 11,
+        focusScale: 1.05,
+        borderWidth: 2.0,
         onPressed: () {
           AppHaptics.selection();
           Navigator.of(context).push(
@@ -797,25 +800,25 @@ class _TvCastCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: NetflixTheme.bgSurface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(9.5),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                height: 124,
+                height: 106,
                 width: double.infinity,
                 child: person.profile.isNotEmpty
                     ? CachedNetworkImage(
                         imageUrl: person.profile,
                         fit: BoxFit.cover,
-                        memCacheWidth: 260,
+                        memCacheWidth: 240,
                         errorWidget: (_, __, ___) => Center(
                           child: PersonInitialsAvatar(
                             name: person.name,
                             imageUrl: '',
-                            size: 56,
+                            size: 48,
                           ),
                         ),
                       )
@@ -823,12 +826,12 @@ class _TvCastCard extends StatelessWidget {
                         child: PersonInitialsAvatar(
                           name: person.name,
                           imageUrl: '',
-                          size: 56,
+                          size: 48,
                         ),
                       ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                padding: const EdgeInsets.fromLTRB(7, 5, 7, 5),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -838,7 +841,7 @@ class _TvCastCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         decoration: TextDecoration.none,
                       ),
@@ -850,7 +853,7 @@ class _TvCastCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: NetflixTheme.textMuted,
-                          fontSize: 10.5,
+                          fontSize: 9.5,
                           decoration: TextDecoration.none,
                         ),
                       ),

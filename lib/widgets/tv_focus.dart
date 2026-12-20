@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../theme/netflix_theme.dart';
 
-/// Responzivní výpočty měřítka karet pro 10-foot Google TV / Android TV UI.
-/// Zaručuje 6–7 elegantních karet v řádku a 6 sloupců v mřížkách bez obřích plakátů.
+/// Oddálené responzivní měřítko karet pro 4K Google TV / Android TV UI.
+/// Zaručuje 7–8 elegantních karet v řádku a 7 sloupců v mřížkách pro vzdušnější prostor.
 class TvScale {
   static double availableRowWidth(
     BuildContext context, {
@@ -17,13 +17,13 @@ class TvScale {
         .clamp(480.0, 2400.0);
   }
 
-  /// Šířka portrétní karty (2:3) tak, aby se vedle sebe vešlo 6–7 karet.
+  /// Šířka portrétní karty (2:3) tak, aby se vedle sebe vešlo 7–8 karet.
   static double portraitCardWidth(
     BuildContext context, {
     bool withSidebar = true,
   }) {
     final avail = availableRowWidth(context, withSidebar: withSidebar);
-    return ((avail - 6 * 12.0) / 6.5).clamp(104.0, 152.0);
+    return ((avail - 7 * 10.0) / 7.55).clamp(88.0, 128.0);
   }
 
   /// Šířka širokoúhlé 16:9 karty (Rozkoukané / ČSFD TV tipy / Epizody).
@@ -32,15 +32,15 @@ class TvScale {
     bool withSidebar = true,
   }) {
     final avail = availableRowWidth(context, withSidebar: withSidebar);
-    return ((avail - 4 * 14.0) / 4.25).clamp(174.0, 248.0);
+    return ((avail - 5 * 10.0) / 5.2).clamp(144.0, 198.0);
   }
 
-  /// Počet sloupců v mřížkách (6 pro plakáty, 4 pro 16:9 karty).
+  /// Počet sloupců v mřížkách (7 pro plakáty, 5 pro 16:9 karty).
   static int gridColumns({bool landscapeCards = false}) =>
-      landscapeCards ? 4 : 6;
+      landscapeCards ? 5 : 7;
 }
 
-/// Vysoce optimalizovaný D-Pad fokus obal (Apple TV / Netflix TV 60fps styl).
+/// Vysoce optimalizovaný D-Pad fokus obal (hladké animace bez ostrých hran).
 class TvFocusable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onPressed;
@@ -77,7 +77,7 @@ class TvFocusable extends StatefulWidget {
     this.autofocus = false,
     this.borderRadius = 12.0,
     this.focusScale = 1.06,
-    this.borderWidth = 2.5,
+    this.borderWidth = 2.0,
     this.focusBorderColor = Colors.white,
     this.glowColor,
     this.showBorderOnFocus = true,
@@ -97,8 +97,7 @@ class _TvFocusableState extends State<TvFocusable> {
   bool _hovered = false;
   bool _pressed = false;
 
-  FocusNode get _node =>
-      widget.focusNode ?? (_internalNode ??= FocusNode());
+  FocusNode get _node => widget.focusNode ?? (_internalNode ??= FocusNode());
 
   @override
   void dispose() {
@@ -116,7 +115,7 @@ class _TvFocusableState extends State<TvFocusable> {
         Scrollable.ensureVisible(
           context,
           alignment: widget.scrollAlignment,
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 190),
           curve: Curves.easeOutCubic,
           alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         );
@@ -160,7 +159,7 @@ class _TvFocusableState extends State<TvFocusable> {
     final active = _focused || _hovered;
     final double scale = _pressed
         ? 0.96
-        : (_focused ? widget.focusScale : (_hovered ? 1.03 : 1.0));
+        : (_focused ? widget.focusScale : (_hovered ? 1.02 : 1.0));
 
     return MouseRegion(
       cursor: widget.onPressed != null
@@ -192,10 +191,10 @@ class _TvFocusableState extends State<TvFocusable> {
           onLongPress: widget.onLongPress,
           child: AnimatedScale(
             scale: scale,
-            duration: const Duration(milliseconds: 180),
+            duration: const Duration(milliseconds: 170),
             curve: Curves.easeOutCubic,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: const Duration(milliseconds: 170),
               curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(widget.borderRadius),
@@ -204,7 +203,7 @@ class _TvFocusableState extends State<TvFocusable> {
                         color: _focused
                             ? widget.focusBorderColor
                             : (_hovered
-                                ? Colors.white.withValues(alpha: 0.42)
+                                ? Colors.white.withValues(alpha: 0.36)
                                 : Colors.transparent),
                         width: widget.borderWidth,
                       )
@@ -213,15 +212,15 @@ class _TvFocusableState extends State<TvFocusable> {
                     ? [
                         BoxShadow(
                           color: (widget.glowColor ?? Colors.white).withValues(
-                            alpha: _focused ? 0.22 : 0.10,
+                            alpha: _focused ? 0.16 : 0.08,
                           ),
-                          blurRadius: _focused ? 18 : 10,
-                          spreadRadius: _focused ? 1.5 : 0.0,
+                          blurRadius: _focused ? 16 : 8,
+                          spreadRadius: _focused ? 1.0 : 0.0,
                         ),
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                          color: Colors.black.withValues(alpha: 0.50),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
                         ),
                       ]
                     : null,
@@ -235,7 +234,7 @@ class _TvFocusableState extends State<TvFocusable> {
   }
 }
 
-/// TV pilulka pro filtry, žánry, série a segmenty s jasným D-Pad fokusem.
+/// Kompaktní TV pilulka s čistě bílým aktivním stavem a jemným fokusem.
 class TvPillButton extends StatefulWidget {
   final String label;
   final bool active;
@@ -273,25 +272,28 @@ class _TvPillButtonState extends State<TvPillButton> {
       onMoveLeft: widget.onMoveLeft,
       onFocusChanged: (f) => setState(() => _focused = f),
       borderRadius: 999,
-      focusScale: 1.06,
-      borderWidth: 2.0,
-      showGlowOnFocus: true,
+      focusScale: 1.05,
+      borderWidth: 1.8,
+      showBorderOnFocus: false,
+      showGlowOnFocus: _focused,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
         decoration: BoxDecoration(
           color: active
               ? Colors.white
               : (_focused
-                  ? Colors.white.withValues(alpha: 0.22)
+                  ? Colors.white.withValues(alpha: 0.24)
                   : Colors.white.withValues(alpha: 0.10)),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: active
-                ? Colors.white
-                : Colors.white.withValues(alpha: _focused ? 0.55 : 0.18),
-            width: 0.8,
+            color: _focused
+                ? Colors.white.withValues(alpha: 0.85)
+                : (active
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.12)),
+            width: _focused ? 1.5 : 0.7,
           ),
         ),
         child: Row(
@@ -300,19 +302,20 @@ class _TvPillButtonState extends State<TvPillButton> {
             if (widget.icon != null) ...[
               Icon(
                 widget.icon,
-                size: 14,
-                color: active ? Colors.black : Colors.white,
+                size: 13,
+                color: active ? NetflixTheme.bgBlack : Colors.white,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
             ],
             Text(
               widget.label,
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
-                color: active ? Colors.black : Colors.white,
-                fontSize: 13,
-                fontWeight: active || _focused ? FontWeight.w800 : FontWeight.w600,
+                color: active ? NetflixTheme.bgBlack : Colors.white,
+                fontSize: 12,
+                fontWeight:
+                    active || _focused ? FontWeight.w800 : FontWeight.w600,
                 letterSpacing: -0.15,
                 decoration: TextDecoration.none,
               ),
@@ -324,7 +327,7 @@ class _TvPillButtonState extends State<TvPillButton> {
   }
 }
 
-/// Hlavní TV akční tlačítko (Přehrát / Více info / Můj seznam / Trailer).
+/// Kompaktní TV akční tlačítko (Přehrát / Můj seznam / Více info) bez červených hran.
 class TvActionButton extends StatefulWidget {
   final String label;
   final IconData icon;
@@ -360,13 +363,13 @@ class _TvActionButtonState extends State<TvActionButton> {
   Widget build(BuildContext context) {
     final isPrimary = widget.primary;
     final bg = isPrimary
-        ? Colors.white
+        ? (_focused ? Colors.white : Colors.white.withValues(alpha: 0.90))
         : (_focused
             ? Colors.white.withValues(alpha: 0.28)
             : (widget.active
-                ? Colors.white.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.14)));
-    final fg = isPrimary ? Colors.black : Colors.white;
+                ? Colors.white.withValues(alpha: 0.20)
+                : Colors.white.withValues(alpha: 0.12)));
+    final fg = isPrimary ? NetflixTheme.bgBlack : Colors.white;
 
     return TvFocusable(
       focusNode: widget.focusNode,
@@ -375,21 +378,23 @@ class _TvActionButtonState extends State<TvActionButton> {
       onMoveLeft: widget.onMoveLeft,
       onMoveDown: widget.onMoveDown,
       onFocusChanged: (f) => setState(() => _focused = f),
-      borderRadius: 10,
+      borderRadius: 9,
       focusScale: 1.06,
-      borderWidth: 2.5,
-      focusBorderColor: isPrimary ? NetflixTheme.netflixRed : Colors.white,
-      glowColor: isPrimary ? Colors.white : Colors.white,
+      borderWidth: 2.0,
+      focusBorderColor: Colors.white,
+      glowColor: Colors.white,
+      showBorderOnFocus: !isPrimary,
+      showGlowOnFocus: _focused,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(7.5),
           border: !isPrimary
               ? Border.all(
-                  color: Colors.white.withValues(alpha: _focused ? 0.65 : 0.22),
-                  width: 0.8,
+                  color: Colors.white.withValues(alpha: _focused ? 0.55 : 0.16),
+                  width: 0.7,
                 )
               : null,
         ),
@@ -397,15 +402,15 @@ class _TvActionButtonState extends State<TvActionButton> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(widget.icon, color: fg, size: 18),
-            const SizedBox(width: 8),
+            Icon(widget.icon, color: fg, size: 15),
+            const SizedBox(width: 6),
             Text(
               widget.label,
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
                 color: fg,
-                fontSize: 14,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.2,
                 decoration: TextDecoration.none,

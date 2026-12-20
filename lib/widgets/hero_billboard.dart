@@ -31,42 +31,26 @@ class HeroBillboard extends StatelessWidget {
     final typeLabel = item.csfdStation.isNotEmpty
         ? 'TV TIP • ${item.csfdStation.toUpperCase()}'
         : (item.mediaType == 'tv' ? 'SERIÁL' : 'FILM');
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'K',
-          style: TextStyle(
-            color: NetflixTheme.netflixRed,
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.5,
-            decoration: TextDecoration.none,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          typeLabel,
-          style: const TextStyle(
-            color: Color(0xFFD6D6E0),
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 2.0,
-            decoration: TextDecoration.none,
-          ),
-        ),
-      ],
+    return Text(
+      typeLabel,
+      style: const TextStyle(
+        color: Color(0xFFB8B8C6),
+        fontSize: 10,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 1.8,
+        decoration: TextDecoration.none,
+      ),
     );
   }
 
   Widget _buildMetaPill(String text, {Color? bg, Color? fg}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2),
       decoration: BoxDecoration(
-        color: bg ?? Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
+        color: bg ?? Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.16),
+          color: Colors.white.withValues(alpha: 0.14),
           width: 0.6,
         ),
       ),
@@ -74,7 +58,7 @@ class HeroBillboard extends StatelessWidget {
         text,
         style: TextStyle(
           color: fg ?? Colors.white,
-          fontSize: 10.5,
+          fontSize: 9.5,
           fontWeight: FontWeight.w800,
           decoration: TextDecoration.none,
         ),
@@ -88,7 +72,7 @@ class HeroBillboard extends StatelessWidget {
     final inWl = appState.isInWatchlist(item.mediaType, item.id);
     final bgUrl = item.bestBackdrop;
     final screenW = MediaQuery.sizeOf(context).width;
-    final leftColMaxW = (screenW * 0.46).clamp(320.0, 560.0);
+    final leftColMaxW = (screenW * 0.44).clamp(300.0, 520.0);
 
     final metaParts = <String>[
       if (item.year.isNotEmpty) item.year,
@@ -108,14 +92,14 @@ class HeroBillboard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Pravý širokoúhlý backdrop s plynulým crossfade při najetí na jiný titul
+            // Pravý širokoúhlý backdrop
             Positioned(
               left: screenW * 0.16,
               right: 0,
               top: 0,
               bottom: 0,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
+                duration: const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
                 child: SizedBox.expand(
@@ -126,7 +110,7 @@ class HeroBillboard extends StatelessWidget {
                           fit: BoxFit.cover,
                           alignment: Alignment.centerRight,
                           memCacheWidth: 1280,
-                          fadeInDuration: const Duration(milliseconds: 200),
+                          fadeInDuration: const Duration(milliseconds: 180),
                           errorWidget: (_, __, ___) => Image.asset(
                             'assets/fanart.jpg',
                             fit: BoxFit.cover,
@@ -140,7 +124,7 @@ class HeroBillboard extends StatelessWidget {
               ),
             ),
 
-            // Dvoucestný gradientní přechod: zleva doprava do #0A0A0C
+            // Dvoucestný gradientní přechod: zleva doprava
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
@@ -151,18 +135,18 @@ class HeroBillboard extends StatelessWidget {
                       colors: [
                         NetflixTheme.bgBlack,
                         NetflixTheme.bgBlack,
-                        Color(0xE60A0A0C),
+                        Color(0xE80A0A0C),
                         Color(0x660A0A0C),
                         Color(0x000A0A0C),
                       ],
-                      stops: [0.0, 0.24, 0.44, 0.66, 0.90],
+                      stops: [0.0, 0.22, 0.42, 0.65, 0.90],
                     ),
                   ),
                 ),
               ),
             ),
 
-            // Dvoucestný gradientní přechod: zdola nahoru do #0A0A0C + jemná horní viněta
+            // Dvoucestný gradientní přechod: zdola nahoru + horní viněta
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
@@ -172,57 +156,57 @@ class HeroBillboard extends StatelessWidget {
                       end: Alignment.topCenter,
                       colors: [
                         NetflixTheme.bgBlack,
-                        Color(0xD90A0A0C),
+                        Color(0xDC0A0A0C),
                         Color(0x330A0A0C),
                         Color(0x000A0A0C),
-                        Color(0x55000000),
+                        Color(0x52000000),
                       ],
-                      stops: [0.0, 0.18, 0.45, 0.80, 1.0],
+                      stops: [0.0, 0.16, 0.42, 0.80, 1.0],
                     ),
                   ),
                 ),
               ),
             ),
 
-            // Levý obsahový sloupec s typografií, odznáčky a TV tlačítky
+            // Levý obsahový sloupec
             Positioned(
               left: NetflixTheme.tvOverscanH,
-              top: 16,
-              bottom: 14,
+              top: 10,
+              bottom: 10,
               child: SizedBox(
                 width: leftColMaxW,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: const Duration(milliseconds: 200),
                   switchInCurve: Curves.easeOutCubic,
                   child: Column(
-                    key: ValueKey('hero_meta_${item.uniqueKey}'),
+                    key: ValueKey('hero_meta_${item.uniqueKey}_${item.clearlogo}'),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       _buildEyebrow(item),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       if (item.clearlogo.isNotEmpty)
                         ConstrainedBox(
                           constraints: const BoxConstraints(
-                            maxWidth: 260,
-                            maxHeight: 52,
+                            maxWidth: 230,
+                            maxHeight: 46,
                           ),
                           child: CachedNetworkImage(
                             imageUrl: item.clearlogo,
                             fit: BoxFit.contain,
                             alignment: Alignment.centerLeft,
-                            memCacheWidth: 520,
-                            fadeInDuration: const Duration(milliseconds: 180),
+                            memCacheWidth: 500,
+                            fadeInDuration: const Duration(milliseconds: 160),
                             errorWidget: (_, __, ___) =>
                                 _HeroTitleText(item.title),
                           ),
                         )
                       else
                         _HeroTitleText(item.title),
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 6),
                       Wrap(
-                        spacing: 7,
-                        runSpacing: 5,
+                        spacing: 6,
+                        runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           if (item.rating > 0)
@@ -230,7 +214,7 @@ class HeroBillboard extends StatelessWidget {
                               '${(item.rating * 10).round()} % shoda',
                               style: const TextStyle(
                                 color: NetflixTheme.matchGreen,
-                                fontSize: 12.5,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                                 decoration: TextDecoration.none,
                               ),
@@ -242,7 +226,7 @@ class HeroBillboard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: NetflixTheme.textSecondary,
-                                fontSize: 12.5,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 decoration: TextDecoration.none,
                               ),
@@ -262,21 +246,22 @@ class HeroBillboard extends StatelessWidget {
                         ],
                       ),
                       if (item.overview.isNotEmpty) ...[
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 6),
                         Text(
                           item.overview,
-                          maxLines: 2,
+                          maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Color(0xFFD6D6E0),
-                            fontSize: 13,
-                            height: 1.36,
+                            fontSize: 11.8,
+                            height: 1.32,
                             fontWeight: FontWeight.w400,
                             decoration: TextDecoration.none,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 11),
+                      const SizedBox(height: 10),
+                      // Přesné pořadí: 1. Přehrát, 2. Můj seznam, 3. Více info
                       FocusTraversalGroup(
                         policy: OrderedTraversalPolicy(),
                         child: Row(
@@ -294,17 +279,7 @@ class HeroBillboard extends StatelessWidget {
                                 onPlay(item);
                               },
                             ),
-                            const SizedBox(width: 10),
-                            TvActionButton(
-                              icon: CupertinoIcons.info_circle,
-                              label: 'Více info',
-                              onMoveDown: onMoveDown,
-                              onPressed: () {
-                                AppHaptics.light();
-                                onInfo(item);
-                              },
-                            ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             TvActionButton(
                               icon: inWl
                                   ? CupertinoIcons.checkmark_alt
@@ -315,6 +290,16 @@ class HeroBillboard extends StatelessWidget {
                               onPressed: () {
                                 AppHaptics.light();
                                 appState.toggleWatchlist(item);
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            TvActionButton(
+                              icon: CupertinoIcons.info_circle,
+                              label: 'Více info',
+                              onMoveDown: onMoveDown,
+                              onPressed: () {
+                                AppHaptics.light();
+                                onInfo(item);
                               },
                             ),
                           ],
@@ -343,14 +328,14 @@ class _HeroTitleText extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
-        fontSize: 30,
+        fontSize: 24,
         height: 1.08,
         fontWeight: FontWeight.w900,
-        letterSpacing: -0.6,
+        letterSpacing: -0.5,
         color: Colors.white,
         decoration: TextDecoration.none,
         shadows: [
-          Shadow(color: Colors.black87, blurRadius: 16),
+          Shadow(color: Colors.black87, blurRadius: 14),
         ],
       ),
     );

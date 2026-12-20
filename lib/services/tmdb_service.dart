@@ -21,7 +21,7 @@ class TmdbService {
   static const int minDubbedPageItems = 15;
 
   static final RegExp _detailPathRe =
-      RegExp(r'^/(?:movie|tv)/\d+(?:/videos)?$');
+      RegExp(r'^/(?:movie|tv)/\d+(?:/videos|/images)?$');
   static final RegExp _multiSpaceRe = RegExp(r'\s+');
 
   static const Map<String, String> _personDeptCs = {
@@ -237,7 +237,7 @@ class TmdbService {
     return null;
   }
 
-  /// Preferuje grafické PNG logo z TMDB: cs -> en -> bez jazyka -> sk
+  /// Preferuje grafické PNG logo z TMDB v pořadí: cs -> sk -> en -> null (bez jazyka)
   static String selectBestTmdbLogo(Map<String, dynamic>? imagesObj) {
     final logos = imagesObj?['logos'];
     if (logos is! List || logos.isEmpty) return '';
@@ -245,9 +245,9 @@ class TmdbService {
     int langRank(dynamic lang) {
       final norm = (lang ?? '').toString().toLowerCase().trim();
       if (norm == 'cs') return 4;
-      if (norm == 'en') return 3;
-      if (norm.isEmpty || norm == 'null') return 2;
-      if (norm == 'sk') return 1;
+      if (norm == 'sk') return 3;
+      if (norm == 'en') return 2;
+      if (norm.isEmpty || norm == 'null') return 1;
       return 0;
     }
 
@@ -277,6 +277,28 @@ class TmdbService {
     });
 
     return '$imgLogo${valid.first['file_path']}';
+  }
+
+  /// Přímé načtení loga přes `/images` endpoint s `include_image_language=cs,sk,en,null`
+  Future<String> fetchBestLogo(
+    AppSettings settings,
+    String mediaType,
+    int tmdbId,
+  ) async {
+    if (tmdbId <= 0 || !settings.hasTmdbKey) return '';
+    try {
+      final data = await fetchTmdb(
+        settings,
+        '/$mediaType/$tmdbId/images',
+        queryParams: const {
+          'include_image_language': 'cs,sk,en,null',
+        },
+        useListCache: false,
+      );
+      return selectBestTmdbLogo(data);
+    } catch (_) {
+      return '';
+    }
   }
 
   static List<String> _extractAlternativeTitles(Map<String, dynamic> details) {
@@ -404,6 +426,7 @@ class TmdbService {
       if (vodInfo != null) 'vod_info': vodInfo.toJson(),
       'af_images_ok': true,
       'vod_ok': true,
+      'logo_v3': true,
       'expires_at': nowSec + cacheTtlSec,
     };
   }
@@ -423,7 +446,8 @@ class TmdbService {
         cached.containsKey('alt_titles') &&
         cached.containsKey('imdb_id') &&
         cached['af_images_ok'] == true &&
-        cached['vod_ok'] == true) {
+        cached['vod_ok'] == true &&
+        cached['logo_v3'] == true) {
       return cached;
     }
 
@@ -436,10 +460,16 @@ class TmdbService {
       queryParams: {
         'language': 'cs-CZ',
         'append_to_response': appendStr,
-        'include_image_language': 'cs,en,sk,null',
+        'include_image_language': 'cs,sk,en,null',
       },
     );
     final fields = _extractDetailFields(details, mediaType);
+    if ((fields['clearlogo'] ?? '').toString().isEmpty) {
+      final fallbackLogo = await fetchBestLogo(settings, mediaType, tmdbId);
+      if (fallbackLogo.isNotEmpty) {
+        fields['clearlogo'] = fallbackLogo;
+      }
+    }
     cache[cacheKey] = fields;
     await _storage.saveTmdbCache(cache);
     return fields;
@@ -531,12 +561,18 @@ class TmdbService {
       queryParams: {
         'language': 'cs-CZ',
         'append_to_response': appendStr,
-        'include_image_language': 'cs,en,sk,null',
+        'include_image_language': 'cs,sk,en,null',
       },
       useListCache: false,
     );
 
     final fields = _extractDetailFields(details, mediaType);
+    if ((fields['clearlogo'] ?? '').toString().isEmpty) {
+      final fallbackLogo = await fetchBestLogo(settings, mediaType, tmdbId);
+      if (fallbackLogo.isNotEmpty) {
+        fields['clearlogo'] = fallbackLogo;
+      }
+    }
     final cache = _storage.loadTmdbCache();
     cache['$mediaType:$tmdbId'] = fields;
     await _storage.saveTmdbCache(cache);

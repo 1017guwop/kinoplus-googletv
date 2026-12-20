@@ -19,7 +19,8 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  // 0: Hledat, 1: Domů, 2: Novinky, 3: Filmy, 4: Seriály, 5: Můj seznam, 6: Nastavení
+  // Přesné pořadí sladěné s TvSidebar:
+  // 0: Hledat, 1: Domů, 2: Filmy, 3: Seriály, 4: Novinky, 5: Můj seznam, 6: Nastavení
   int _tabIndex = 1;
   bool _sidebarExpanded = false;
 
@@ -91,9 +92,6 @@ class _MainShellState extends State<MainShell> {
         onOpenSearchTab: () => _selectTab(0),
         onOpenSidebar: _handleMoveToSidebar,
       ),
-      NewsHotScreen(
-        onOpenSidebar: _handleMoveToSidebar,
-      ),
       HomeScreen(
         mode: HomeViewMode.movies,
         onOpenSearchTab: () => _selectTab(0),
@@ -102,6 +100,9 @@ class _MainShellState extends State<MainShell> {
       HomeScreen(
         mode: HomeViewMode.tv,
         onOpenSearchTab: () => _selectTab(0),
+        onOpenSidebar: _handleMoveToSidebar,
+      ),
+      NewsHotScreen(
         onOpenSidebar: _handleMoveToSidebar,
       ),
       MyNetflixScreen(
@@ -131,7 +132,6 @@ class _MainShellState extends State<MainShell> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Hlavní obsah odsazený o šířku sbaleného navigačního pruhu
             Positioned.fill(
               left: NetflixTheme.tvSidebarCollapsedWidth,
               child: IndexedStack(
@@ -152,20 +152,18 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
 
-            // Ztmavení obsahu při vysunutém levém panelu
             IgnorePointer(
               ignoring: !_sidebarExpanded,
               child: AnimatedOpacity(
                 opacity: _sidebarExpanded ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 200),
+                duration: const Duration(milliseconds: 190),
                 child: GestureDetector(
                   onTap: _focusActiveContent,
-                  child: const ColoredBox(color: Color(0x73000000)),
+                  child: const ColoredBox(color: Color(0x70000000)),
                 ),
               ),
             ),
 
-            // Levý sbalitelný Netflix TV Sidebar
             Positioned(
               left: 0,
               top: 0,

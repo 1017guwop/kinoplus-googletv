@@ -6,22 +6,22 @@ import 'package:liquid_glass_shader/liquid_glass_shader.dart';
 import '../models/models.dart';
 export '../models/models.dart' show AppHaptics;
 
-/// Paleta a prolínaný gradient převzatý přímo z loga KINO+ (oranžová → korálová → růžová).
+/// Sjednocená čistě bílá a neutrální paleta (žádné oranžovo-růžové gradienty).
 class KinoLogoStyle {
-  static const Color orange = Color(0xFFFF7A00);
-  static const Color coral = Color(0xFFFF4F4F);
-  static const Color pink = Color(0xFFFF2D78);
+  static const Color orange = Color(0xFFFFFFFF);
+  static const Color coral = Color(0xFFFFFFFF);
+  static const Color pink = Color(0xFFDADAE2);
 
   static const LinearGradient gradient = LinearGradient(
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
-    colors: [orange, coral, pink],
+    colors: [Color(0xFFFFFFFF), Color(0xFFEBEBF0)],
   );
 
   static const LinearGradient diagonalGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [orange, coral, pink],
+    colors: [Color(0xFFFFFFFF), Color(0xFFE4E4EA)],
   );
 }
 
@@ -40,7 +40,7 @@ class LiquidGlassContainer extends StatelessWidget {
   const LiquidGlassContainer({
     super.key,
     required this.child,
-    this.borderRadius = 22,
+    this.borderRadius = 20,
     this.padding,
     this.tintColor,
     this.blurSigma,
@@ -68,7 +68,7 @@ class LiquidGlassContainer extends StatelessWidget {
           const [
             BoxShadow(
               color: Color(0x36000000),
-              blurRadius: 18,
+              blurRadius: 16,
               offset: Offset(0, 6),
             ),
           ],
@@ -96,7 +96,7 @@ class PlayerGlassSurface extends StatelessWidget {
   const PlayerGlassSurface({
     super.key,
     required this.child,
-    this.borderRadius = 22,
+    this.borderRadius = 20,
     this.padding,
     this.fillColor,
     this.active = false,
@@ -108,7 +108,7 @@ class PlayerGlassSurface extends StatelessWidget {
     final tint = fillColor ??
         (active
             ? Colors.white.withValues(alpha: 0.14)
-            : Colors.white.withValues(alpha: 0.04));
+            : Colors.white.withValues(alpha: 0.05));
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
@@ -123,7 +123,7 @@ class PlayerGlassSurface extends StatelessWidget {
             const [
               BoxShadow(
                 color: Color(0x28000000),
-                blurRadius: 18,
+                blurRadius: 16,
                 offset: Offset(0, 6),
               ),
             ],
@@ -133,7 +133,7 @@ class PlayerGlassSurface extends StatelessWidget {
             color: tint,
             borderRadius: BorderRadius.circular(borderRadius),
             border: Border.all(
-              color: Colors.white.withValues(alpha: active ? 0.34 : 0.22),
+              color: Colors.white.withValues(alpha: active ? 0.28 : 0.16),
               width: 0.7,
             ),
           ),
@@ -156,8 +156,8 @@ class PlayerGlassIconButton extends StatefulWidget {
     super.key,
     required this.icon,
     required this.onTap,
-    this.size = 38,
-    this.iconSize = 18,
+    this.size = 36,
+    this.iconSize = 17,
     this.label,
   });
 
@@ -213,18 +213,18 @@ class _PlayerGlassIconButtonState extends State<PlayerGlassIconButton> {
                 width: hasLabel ? null : widget.size,
                 height: hasLabel ? null : widget.size,
                 padding: hasLabel
-                    ? const EdgeInsets.symmetric(horizontal: 13, vertical: 8)
+                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
                     : EdgeInsets.zero,
                 decoration: BoxDecoration(
                   color: _pressed
                       ? Colors.white.withValues(alpha: 0.22)
                       : (_hovered
                           ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.white.withValues(alpha: 0.04)),
+                          : Colors.white.withValues(alpha: 0.05)),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: Colors.white.withValues(
-                      alpha: _pressed ? 0.44 : (_hovered ? 0.36 : 0.24),
+                      alpha: _pressed ? 0.40 : (_hovered ? 0.30 : 0.18),
                     ),
                     width: 0.7,
                   ),
@@ -248,7 +248,7 @@ class _PlayerGlassIconButtonState extends State<PlayerGlassIconButton> {
                             widget.label!,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 13.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.2,
                               decoration: TextDecoration.none,
@@ -288,7 +288,7 @@ class PlayerGlassPill extends StatefulWidget {
     required this.active,
     required this.onTap,
     this.icon,
-    this.padding = const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
   });
 
   @override
@@ -343,17 +343,17 @@ class _PlayerGlassPillState extends State<PlayerGlassPill> {
                 padding: widget.padding,
                 decoration: BoxDecoration(
                   color: active
-                      ? Colors.white.withValues(alpha: _hovered ? 0.95 : 0.88)
+                      ? Colors.white.withValues(alpha: _hovered ? 0.96 : 0.90)
                       : (_pressed
                           ? Colors.white.withValues(alpha: 0.20)
                           : (_hovered
                               ? Colors.white.withValues(alpha: 0.14)
-                              : Colors.white.withValues(alpha: 0.04))),
+                              : Colors.white.withValues(alpha: 0.05))),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: active
                         ? Colors.white
-                        : Colors.white.withValues(alpha: _hovered ? 0.36 : 0.24),
+                        : Colors.white.withValues(alpha: _hovered ? 0.30 : 0.18),
                     width: 0.7,
                   ),
                 ),
@@ -364,18 +364,18 @@ class _PlayerGlassPillState extends State<PlayerGlassPill> {
                     if (widget.icon != null) ...[
                       Icon(
                         widget.icon,
-                        size: 14,
-                        color: active ? Colors.black : Colors.white,
+                        size: 13.5,
+                        color: active ? const Color(0xFF0A0A0C) : Colors.white,
                       ),
-                      const SizedBox(width: 5.5),
+                      const SizedBox(width: 5),
                     ],
                     Text(
                       widget.label,
                       maxLines: 1,
                       softWrap: false,
                       style: TextStyle(
-                        color: active ? Colors.black : Colors.white,
-                        fontSize: 12.5,
+                        color: active ? const Color(0xFF0A0A0C) : Colors.white,
+                        fontSize: 12,
                         fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                         letterSpacing: -0.15,
                         decoration: TextDecoration.none,
@@ -490,8 +490,8 @@ class LiquidGlassIconButton extends StatefulWidget {
     super.key,
     required this.icon,
     required this.onTap,
-    this.size = 36,
-    this.iconSize = 17,
+    this.size = 34,
+    this.iconSize = 16,
     this.label,
     this.shareBackdrop = false,
   });
@@ -544,8 +544,8 @@ class _LiquidGlassIconButtonState extends State<LiquidGlassIconButton> {
               shadows: const [
                 BoxShadow(
                   color: Color(0x30000000),
-                  blurRadius: 16,
-                  offset: Offset(0, 5),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
                 ),
               ],
               padding: EdgeInsets.zero,
@@ -554,8 +554,8 @@ class _LiquidGlassIconButtonState extends State<LiquidGlassIconButton> {
                       duration: const Duration(milliseconds: 130),
                       color: bgColor,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
+                        horizontal: 11,
+                        vertical: 6,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -570,7 +570,7 @@ class _LiquidGlassIconButtonState extends State<LiquidGlassIconButton> {
                             widget.label!,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 13.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.2,
                               decoration: TextDecoration.none,
@@ -615,8 +615,8 @@ class LiquidGlassLensButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.onTap,
-    this.size = 36,
-    this.iconSize = 17,
+    this.size = 34,
+    this.iconSize = 16,
     this.label,
     this.shareBackdrop = false,
   });
@@ -663,7 +663,7 @@ class _LiquidGlassPillState extends State<LiquidGlassPill> {
   Widget build(BuildContext context) {
     final active = widget.active;
     final bgColor = active
-        ? const Color(0xCC0A0A0E)
+        ? const Color(0xFFFFFFFF)
         : (_pressed
             ? Colors.white.withValues(alpha: 0.18)
             : (_hovered
@@ -701,7 +701,7 @@ class _LiquidGlassPillState extends State<LiquidGlassPill> {
               shadows: const [
                 BoxShadow(
                   color: Color(0x2E000000),
-                  blurRadius: 14,
+                  blurRadius: 12,
                   offset: Offset(0, 4),
                 ),
               ],
@@ -710,16 +710,16 @@ class _LiquidGlassPillState extends State<LiquidGlassPill> {
                 duration: const Duration(milliseconds: 130),
                 color: bgColor,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.icon != null) ...[
                       Icon(
                         widget.icon,
-                        size: 13.5,
-                        color: active || _hovered
-                            ? Colors.white
+                        size: 13,
+                        color: active
+                            ? const Color(0xFF0A0A0C)
                             : const Color(0xFFE5E5EA),
                       ),
                       const SizedBox(width: 5),
@@ -727,11 +727,11 @@ class _LiquidGlassPillState extends State<LiquidGlassPill> {
                     Text(
                       widget.label,
                       style: TextStyle(
-                        color: active || _hovered
-                            ? Colors.white
+                        color: active
+                            ? const Color(0xFF0A0A0C)
                             : const Color(0xFFE5E5EA),
-                        fontSize: 12.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        fontSize: 12,
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                         letterSpacing: -0.15,
                         decoration: TextDecoration.none,
                       ),
